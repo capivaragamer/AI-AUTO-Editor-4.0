@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -293,6 +294,26 @@ class AnalysisTests(Base):
         low = [mo for mo in rep.moments if mo.relevance in ("baixa", "descartavel")]
         self.assertGreaterEqual(len(low), 3)                                          # momentos fracos NÃO são escondidos
         self.assertTrue(any(mo.score > 70 for mo in rep.moments))
+
+    def test_pyscenedetect_results_are_persisted_in_feature_cache(self):
+        video = self.tmp / "scene_cache.mp4"
+        synth.make_event_video(video, duration=8, fps=15, events=[synth.Event("explosion", 4, 1.0)])
+        media = probe_media(video)
+        cache = CacheManager(self.tmp / "scene_cache_store")
+        cfg = Settings()
+        cfg.ai.use_ollama = False
+        cfg.ai.whisper_enabled = False
+        cfg.ai.scene_detector_enabled = True
+        profile = build_profile(HardwareInfo(threads=4, ram_total_gb=8), cfg)
+        pipeline = AnalysisPipeline(cache, profile, cfg.ai)
+        with patch("analysis.scenes.detect_scene_cuts", return_value=[4.0]) as detector:
+            first = pipeline.run(media, use_cache=True)
+            self.assertEqual(detector.call_count, 1)
+            self.assertTrue(np.any(np.isclose(first.result.visual.cuts, 4.0)))
+            second = pipeline.run(media, use_cache=True)
+            self.assertTrue(second.cached.get("features"))
+            self.assertEqual(detector.call_count, 1)
+            self.assertTrue(np.any(np.isclose(second.result.visual.cuts, 4.0)))
 
     def test_beats_results_are_cached_and_not_recomputed(self):
         from math import ceil
