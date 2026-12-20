@@ -1,0 +1,271 @@
+import json
+import re
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+
+from tests.helpers import Base
+from tests import synth
+from ai.context import ContextRefiner
+from ai.ollama import OllamaClient, extract_json
+from analysis import signals_audio as sa, signals_visual as sv
+from analysis.events import audio_events, speech_intervals
+from analysis.moments import AnalysisOptions, PANEL_GROUPS
+from analysis.pipeline import AnalysisPipeline
+from analysis.speech import FasterWhisperBackend, SpeechSegment, Word, is_hallucination, text_cues
+from app.settings import Settings
+from app.tasks import CancelToken, Cancelled
+from cache.manager import CacheManager
+from hardware.detect import HardwareInfo
+from hardware.tuning import build_profile
+from media.probe import probe_media
+
+
+def inside(m, ev, pad=1.0):
+    return m.start <= ev.t + pad and m.end >= ev.end - pad
+
+
+class FakeSeg:
+    def __init__(self, s, e, text, words=None, lp=-0.2, ns=0.01):
+        self.start, self.end, self.text, self.words, self.avg_logprob, self.no_speech_prob = s, e, text, words or [], lp, ns
+
+
+class FakeWhisper:
+    calls = 0
+
+    def __init__(self, *a, **k):
+        pass
+
+    def transcribe(self, audio, **kw):
+        FakeWhisper.calls += 1
+        assert isinstance(audio, np.ndarray) and audio.dtype == np.float32
+        segs = [FakeSeg(4.0, 10.8, "então a gente chegou na base e eu vou explicar o plano agora com calma"),
+                FakeSeg(16.3, 17.9, "meu deus, caramba! explodiu tudo!"),
+                FakeSeg(36.2, 38.0, "kkkkkk não acredito"),
+                FakeSeg(50.0, 55.8, "legendas pela comunidade amara.org", ns=0.9, lp=-1.5)]    # alucinação típica: deve ser descartada
+        return iter(segs), object()
+
+
+class AnalysisTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="aae_an_"))
+        cls.video = cls.tmp / "ev.mp4"
+        cls.events = synth.make_event_video(cls.video, duration=66, fps=15)
+        cls.media = probe_media(cls.video)
+        cls.cache = CacheManager(cls.tmp / "cache")
+        cfg = Settings()
+        hw = HardwareInfo(threads=4, ram_total_gb=8)
+        cls.profile = build_profile(hw, cfg)
+        cls.ai = cfg.ai
+        cls.ai.use_ollama = False
+
+    def pipeline(self, backend=None, refiner=None):
+        return AnalysisPipeline(self.cache, self.profile, self.ai, speech_backend=backend, refiner=refiner)
+
+    # ------------------------------------------------------------------ sinais
+    def test_audio_events_find_action_without_confusing_music_or_speech(self):
+        wav = self.tmp / "a.wav"
+        sa.decode_audio_16k(str(self.video), wav)
+        a = sa.audio_features(wav)
+        E = audio_events(a)
+        t = np.arange(a.n) * sa.BIN
+        def peak(name, ev): return E[name][(t >= ev.t - 0.3) & (t < ev.end + 0.3)].max()
+        for ev in self.events:
+            if ev.kind in ("explosion", "firefight", "crash"):
+                self.assertGreater(peak("action", ev), 0.8, ev)
+            if ev.kind == "speech":
+                self.assertLess(peak("action", ev), 0.2, "conversa normal não pode virar ação")
+                self.assertGreater(peak("speech", ev), 0.5)
+        calm = (t > 0) & (t < 3.5)
+        self.assertLess(E["action"][calm].max(), 0.05, "música constante não é ação")
+        self.assertGreater(peak("gun", self.events[2]), 0.8)                        # rajada
+        self.assertLess(peak("gun", self.events[1]), 0.3)                           # explosão não é rajada
+        self.assertGreater(peak("scream", self.events[-1]), 0.7)
+        self.assertGreater(peak("laugh", self.events[3]), 0.4)
+
+    def test_visual_events(self):
+        v = sv.visual_features(str(self.video), 66.0)
+        E = sv.visual_events(v)
+        t = np.arange(v.n) * sa.BIN
+        ex = self.events[1]
+        self.assertGreater(E["explosion"][(t >= ex.t - 0.3) & (t < ex.end)].max(), 0.8)
+        calm = (t > 6) & (t < 14)
+        self.assertLess(E["action"][calm].max(), 0.3)
+        self.assertEqual(len(v.cuts), 1)                                             # a explosão começa com corte brusco de brilho
+
+    # ------------------------------------------------------------------ pipeline completo (fala por energia)
+    def test_pipeline_end_to_end_without_whisper(self):
+        self.ai.whisper_enabled = True
+        class Missing:                       # Whisper "não instalado"
+            model_name = "x"
+            def available(self): return False, "O Faster-Whisper não está instalado nesta versão do aplicativo."
+        rep = self.pipeline(Missing()).run(self.media, use_cache=False)
+        self.assertTrue(any("Faster-Whisper" in w for w in rep.warnings), rep.warnings)   # avisa claramente
+        self.assertEqual(rep.speech.source, "energy")
+        ms = rep.moments
+        for ev in self.events:
+            hit = [m for m in ms if inside(m, ev)]
+            self.assertTrue(hit, f"momento não encontrado para {ev}")
+            best = max(hit, key=lambda m: m.score)
+            if ev.kind in ("explosion", "firefight", "crash"):
+                self.assertIn(PANEL_GROUPS[best.category], ("acao",), (ev, best.category))
+                self.assertGreater(best.score, 70)
+                self.assertTrue(best.reason and best.audio_evidence)
+            if ev.kind == "laugh":
+                self.assertEqual(PANEL_GROUPS[best.category], "humor")
+            if ev.kind == "speech":
+                self.assertEqual(best.category, "fala")
+        for m in ms:                                  # todo momento tem tudo que a especificação pede
+            self.assertLess(m.start, m.end)
+            self.assertTrue(0 <= m.score <= 100 and 0 <= m.confidence <= 1)
+            self.assertIn(m.relevance, ("alta", "media", "menor", "baixa", "descartavel"))
+            self.assertTrue(m.reason)
+            self.assertTrue(m.category and m.event_type)
+
+    def test_progress_is_monotonic_and_finishes(self):
+        seen = []
+        self.pipeline().run(self.media, use_cache=False, progress=lambda f, m: seen.append((f, m)))
+        fr = [f for f, _ in seen]
+        self.assertTrue(all(b >= a - 1e-9 for a, b in zip(fr, fr[1:])), "progresso nunca anda para trás")
+        self.assertEqual(fr[-1], 1.0)
+        self.assertTrue(any("áudio" in m.lower() or "imagens" in m.lower() for _, m in seen))
+
+    def test_cache_makes_reanalysis_instant_and_other_options_refuse_only_fusion(self):
+        p = self.pipeline()
+        r1 = p.run(self.media, use_cache=True)
+        self.assertFalse(r1.cached.get("features"))
+        t0 = time.time()
+        r2 = p.run(self.media, AnalysisOptions(sensitivity=85), use_cache=True)
+        self.assertTrue(r2.cached["features"])
+        self.assertLess(time.time() - t0, 1.5)
+        self.assertGreaterEqual(len(r2.moments), len(r1.moments))                    # mais sensível => pelo menos tantos momentos
+
+    def test_with_whisper_text_improves_context_and_hallucinations_dropped(self):
+        FakeWhisper.calls = 0
+        backend = FasterWhisperBackend("small", "cpu", "int8", "pt", model_factory=lambda *a: FakeWhisper())
+        p = self.pipeline(backend)
+        rep = p.run(self.media, use_cache=True)
+        self.assertEqual(rep.speech.source, "whisper")
+        self.assertEqual(FakeWhisper.calls, 1)
+        texts = " ".join(s.text for s in rep.speech.segments)
+        self.assertNotIn("amara", texts)                                              # alucinação descartada
+        laugh_m = max([m for m in rep.moments if inside(m, self.events[3])], key=lambda m: m.score)
+        self.assertEqual(PANEL_GROUPS[laugh_m.category], "humor")
+        self.assertTrue(any("risada" in e for e in laugh_m.speech_evidence))
+        expl = max([m for m in rep.moments if inside(m, self.events[1])], key=lambda m: m.score)
+        self.assertIn("caramba", expl.transcript)
+        rep2 = p.run(self.media, use_cache=True)                                      # transcrição veio do cache
+        self.assertTrue(rep2.cached.get("speech"))
+        self.assertEqual(FakeWhisper.calls, 1)
+
+    def test_cancel_stops_and_cleans_temp(self):
+        tok = CancelToken()
+
+        def on_progress(frac, msg):                       # cancela no meio da análise, sem depender de relógio
+            if frac >= 0.05:
+                tok.cancel()
+
+        with self.assertRaises(Cancelled):
+            self.pipeline().run(self.media, use_cache=False, token=tok, progress=on_progress)
+        leftovers = list(self.cache.dir("tmp").glob("aae_*/*"))
+        self.assertEqual(leftovers, [])
+
+    def test_all_moments_stay_accessible_even_in_calm_video(self):
+        calm = self.tmp / "calm.mp4"
+        synth.make_event_video(calm, duration=80, events=[synth.Event("explosion", 40, 2.0)], seed=3)
+        m = probe_media(calm)
+        rep = self.pipeline().run(m, use_cache=False)
+        cover = np.zeros(int(80 / 0.25), bool)
+        for mo in rep.moments:
+            cover[int(mo.start / 0.25):int(mo.end / 0.25)] = True
+        self.assertGreater(cover.mean(), 0.9, "nenhum trecho pode ficar inacessível")
+        low = [mo for mo in rep.moments if mo.relevance in ("baixa", "descartavel")]
+        self.assertGreaterEqual(len(low), 3)                                          # momentos fracos NÃO são escondidos
+        self.assertTrue(any(mo.score > 70 for mo in rep.moments))
+
+    def test_video_without_audio_still_analyzed(self):
+        silent = self.tmp / "mudo.mp4"
+        synth.make_event_video(silent, duration=30, events=[synth.Event("explosion", 12, 2.0)], audio=False)
+        rep = self.pipeline().run(probe_media(silent), use_cache=False)
+        self.assertTrue(any("áudio" in w.lower() for w in rep.warnings))
+        self.assertTrue(any(m.score > 55 and m.start <= 12 <= m.end for m in rep.moments), "ação visual sem som ainda é achada")
+
+    # ------------------------------------------------------------------ texto / alucinação
+    def test_text_cues_and_hallucination(self):
+        c = text_cues("kkkkk meu deus, caramba! explodiu o tanque!")
+        self.assertTrue(c["laugh"])
+        self.assertGreaterEqual(c["react"], 2)
+        self.assertGreaterEqual(c["action"], 2)
+        self.assertEqual(c["exclaim"], 2)
+        self.assertFalse(text_cues("vamos seguir pela esquerda")["laugh"])
+        self.assertTrue(is_hallucination(SpeechSegment(0, 3, "e e e e e e e e", [], -0.3, 0.1)))
+        self.assertFalse(is_hallucination(SpeechSegment(0, 3, "olha só aquele avião", [], -0.3, 0.1)))
+
+
+class _FakeOllama(BaseHTTPRequestHandler):
+    prompts = []
+
+    def log_message(self, *a): pass
+
+    def do_GET(self):
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(json.dumps({"models": [{"name": "qwen2.5:7b"}]}).encode())
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        _FakeOllama.prompts.append(body)
+        ids = re.findall(r"id=(\S+)", body.get("prompt", ""))
+        items = [{"id": i, "categoria": "humor" if k == 0 else "categoria_inventada", "ajuste": 99 if k == 0 else -3,
+                  "motivo": "Piada clara com preparação e reação logo em seguida."} for k, i in enumerate(ids)]
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(json.dumps({"response": "Claro! " + json.dumps({"itens": items})}).encode())
+
+
+class OllamaTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), _FakeOllama)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.srv.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def moments(self):
+        from editor.model import Moment
+        return [Moment(id=f"mo_{i}", media_id="m", start=i * 10, end=i * 10 + 8, score=60, category="fala", transcript="texto") for i in range(3)]
+
+    def test_extract_json_tolerates_chatter(self):
+        self.assertEqual(extract_json('Claro! {"a": 1} espero ter ajudado'), {"a": 1})
+        self.assertIsNone(extract_json("sem json aqui"))
+
+    def test_refiner_clamps_adjustments_and_validates_category(self):
+        c = OllamaClient(self.url, "qwen2.5:7b")
+        self.assertTrue(c.available() and c.has_model())
+        ms = self.moments()
+        st = ContextRefiner(c).refine(ms)
+        self.assertEqual(st.asked, 3)
+        self.assertEqual(ms[0].score, 75.0)                  # +99 foi limitado a +15
+        self.assertEqual(ms[0].category, "humor")
+        self.assertEqual(ms[1].category, "fala")             # categoria inventada ignorada
+        self.assertEqual(ms[1].score, 57.0)
+        self.assertIn("Piada", ms[0].reason)
+
+    def test_refiner_without_server_is_harmless(self):
+        c = OllamaClient("http://127.0.0.1:9", "qwen2.5:7b")
+        ms = self.moments()
+        st = ContextRefiner(c).refine(ms)
+        self.assertIn("Ollama", st.skipped_reason)
+        self.assertEqual([m.score for m in ms], [60, 60, 60])
+
+
+if __name__ == "__main__":
+    unittest.main()

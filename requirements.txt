@@ -1,0 +1,8 @@
+# AI AUTO EDITOR 4.0 — dependências de execução (Python 3.11 ou 3.12, 64 bits)
+PySide6>=6.6,<7
+numpy>=1.26
+opencv-python-headless>=4.9      # headless: o pacote "opencv-python" traz um Qt próprio que conflita com o do PySide6
+Pillow>=10.0
+psutil>=5.9
+nvidia-ml-py>=12.535             # telemetria da GPU (NVML); sem GPU NVIDIA o programa funciona normalmente
+faster-whisper>=1.0              # transcrição local (opcional: sem ele a fala é detectada por energia)

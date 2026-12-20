@@ -1,0 +1,117 @@
+"""Ponte entre as threads de trabalho e a interface: tudo que toca a tela volta para a thread principal."""
+from __future__ import annotations
+
+import logging
+from typing import Callable
+
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
+
+from app.context import AppContext
+from app.tasks import CancelToken, TaskInfo
+
+log = logging.getLogger("aae.ui")
+
+
+class Bridge(QObject):
+    taskChanged = Signal(object)
+    telemetry = Signal(object)
+    call = Signal(object)
+    toast = Signal(str, str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.call.connect(self._run)
+
+    @Slot(object)
+    def _run(self, fn) -> None:
+        try:
+            fn()
+        except Exception:
+            log.exception("erro numa chamada da interface")
+
+    def in_main(self, fn: Callable[[], None]) -> None:
+        self.call.emit(fn)
+
+
+class Services(QObject):
+    """Tudo que os painéis compartilham: contexto, ponte, tarefas, avisos e notificações de mudança do projeto."""
+    projectChanged = Signal(object)          # ChangeSet agregado (ou None quando o projeto foi substituído)
+    mediaPrepared = Signal(str)
+    momentsChanged = Signal()
+    navigate = Signal(str)
+    seekRequested = Signal(float)
+    exportFinished = Signal(object)
+    audioSettingsChanged = Signal()
+    shortcutsChanged = Signal()
+
+    def __init__(self, ctx: AppContext, bridge: Bridge) -> None:
+        super().__init__()
+        self.ctx, self.bridge = ctx, bridge
+        self._unsub: Callable[[], None] | None = None
+        self._pending = None
+        self._scheduled = False
+        self._prep_requested: set[str] = set()
+        ctx.tasks.add_listener(lambda info: bridge.taskChanged.emit(info))
+        ctx.on_project_replaced(self.attach_project)
+        self.attach_project(ctx.project)
+
+    # ------------------------------------------------------------------ projeto
+    def attach_project(self, p) -> None:
+        if self._unsub:
+            self._unsub()
+        self._unsub = p.subscribe(self._on_cs)
+        self._pending = None
+        self.projectChanged.emit(None)
+
+    def _on_cs(self, cs) -> None:
+        if self._pending is None:
+            self._pending = cs
+        else:
+            for f in ("clips", "tracks", "media", "moments"):
+                getattr(self._pending, f).update(getattr(cs, f))
+            self._pending.settings |= cs.settings
+            self._pending.order |= cs.order
+            self._pending.meta |= cs.meta
+            self._pending.kind = cs.kind
+        if not self._scheduled:
+            self._scheduled = True
+            QTimer.singleShot(0, self._flush)
+
+    def _flush(self) -> None:
+        self._scheduled = False
+        cs, self._pending = self._pending, None
+        if cs is not None:
+            self.projectChanged.emit(cs)
+
+    # ------------------------------------------------------------------ tarefas
+    def run(self, name: str, worker: Callable[[CancelToken, Callable[[float, str], None]], object],
+            on_done: Callable[[object], None] | None = None, on_error: Callable[[str], None] | None = None, group: str = "") -> TaskInfo:
+        def finished(info: TaskInfo) -> None:
+            def ui() -> None:
+                if info.state == "done":
+                    if on_done:
+                        on_done(info.result)
+                elif info.state == "failed":
+                    (on_error or (lambda m: self.toast("err", m)))(info.error or "Erro desconhecido")
+            self.bridge.in_main(ui)
+        return self.ctx.tasks.submit(name, worker, group, on_done=finished)
+
+    def toast(self, level: str, message: str) -> None:
+        self.bridge.toast.emit(level, message)
+
+    # ------------------------------------------------------------------ preparação de mídia em segundo plano
+    def ensure_prepared(self, media) -> None:
+        """Miniatura/waveform/proxy/PCM de uma mídia (uma vez por sessão)."""
+        if media.id in self._prep_requested:
+            return
+        self._prep_requested.add(media.id)
+        ctx = self.ctx
+
+        def worker(token, progress):
+            return ctx.prepare_media_worker(media, token, progress)
+
+        def done(info):
+            ctx.apply_prepared(info)
+            self.mediaPrepared.emit(media.id)
+
+        self.run(f"Preparando {media.name}", worker, done, lambda m: self.toast("warn", f"Não consegui preparar {media.name}: {m}"), group="prepare")

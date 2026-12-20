@@ -1,0 +1,4 @@
+# Bibliotecas CUDA para o Faster-Whisper rodar na GPU (RTX 3070). Instale DEPOIS de requirements.txt:
+#   pip install -r requirements-gpu.txt
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
