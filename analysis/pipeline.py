@@ -194,7 +194,13 @@ class AnalysisPipeline:
                             mux.set("audio", 0.84, "Classificando tiros, explosões, fala e música com BEATs…")
                             extra = self.beats_backend.classify(wav, a.duration, token,
                                 lambda f: mux.set("audio", 0.84 + 0.15 * f, "BEATs: classificando eventos acústicos…"))
-                            a.arrays.update(extra)
+                            for key, values in extra.items():
+                                arr = np.asarray(values, dtype=np.float32).reshape(-1)
+                                if arr.size != a.n:
+                                    fixed = np.zeros(a.n, dtype=np.float32)
+                                    fixed[:min(a.n, arr.size)] = arr[:a.n]
+                                    arr = fixed
+                                a.arrays[key] = arr
                             feature_dirty["v"] = True
                         except Cancelled:
                             raise
