@@ -86,6 +86,9 @@ class AppContext:
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
         self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
         self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
+        # Registra os descarregadores já na inicialização: exportar sem ter analisado
+        # nesta sessão também precisa liberar modelos Ollama que estejam ocupando VRAM.
+        self._register_ollama_unloaders()
         self.project: Project = Project("Novo projeto")
         self.editor = Editor(self.project, self.settings.audio.music_default_db)
         self._project_listeners: list[Callable[[Project], None]] = []
@@ -396,9 +399,18 @@ class AppContext:
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
         self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
         self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
+        self._register_ollama_unloaders()
         self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
         self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
         self.yolo = YoloObjectRefiner(gate=self.gate) if self.settings.ai.yolo_enabled else None
+
+    def _register_ollama_unloaders(self) -> None:
+        """Mantém todos os modelos Ollama registrados mesmo antes da primeira análise."""
+        self.gate.register_unloader("ollama", self.ollama.unload)
+        if self.ollama_vision is not None:
+            self.gate.register_unloader("ollama_vision", self.ollama_vision.unload)
+        if self.ollama_thinking is not None:
+            self.gate.register_unloader("ollama_thinking", self.ollama_thinking.unload)
 
     # ================================================================== encerramento
     def shutdown(self) -> None:
