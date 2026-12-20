@@ -18,6 +18,7 @@ from ai.context import ContextRefiner
 from ai.montage import MontageOptions, MontagePlan, plan_montage
 from ai.ollama import OllamaClient
 from ai.vision import VisionRefiner
+from ai.beats import BEATsBackend
 from analysis.moments import AnalysisOptions
 from analysis.pipeline import AnalysisPipeline, AnalysisReport
 from analysis.speech import whisper_installed
@@ -70,6 +71,7 @@ class AppContext:
             self.monitor.start()
         self.governor = Governor(self.monitor, self.profile)
         self.gate = GpuGate()
+        self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
         self.tasks = TaskManager(max_workers=3)
         self.history = UsageHistory()
         self.io = ProjectIO(keep_backups=self.settings.autosave.keep_backups)
@@ -195,7 +197,7 @@ class AppContext:
         refiner = ContextRefiner(self.ollama, gate=self.gate) if (with_llm and self.settings.ai.use_ollama) else None
         vision = VisionRefiner(self.ollama_vision, gate=self.gate, thinking_client=self.ollama_thinking) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
         return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner,
-                                paths.models_dir(), vision_refiner=vision)
+                                paths.models_dir(), vision_refiner=vision, beats_backend=self.beats)
 
     def analysis_options(self) -> AnalysisOptions:
         a = self.settings.ai
@@ -344,6 +346,10 @@ class AppContext:
             out.append(Check("Qwen3-VL Thinking (segunda opinião)", thinking_ok,
                              "modelo Thinking instalado" if thinking_ok else f"modelo Thinking não instalado: {self.settings.ai.ollama_thinking_model}",
                              f"Na aba Modelos, baixe {self.settings.ai.ollama_thinking_model}."))
+        if self.settings.ai.beats_enabled:
+            beats_ok, beats_detail = self.beats.available() if self.beats is not None else (False, "BEATs desativado.")
+            out.append(Check("BEATs iter3+ AS2M", beats_ok, beats_detail,
+                             "Na aba Modelos, baixe BEATs e instale as dependências em INSTALAR_IA_GPU.bat."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
@@ -359,6 +365,7 @@ class AppContext:
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
         self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
         self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
+        self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
 
     # ================================================================== encerramento
     def shutdown(self) -> None:
