@@ -14,6 +14,7 @@ from tests.helpers import Base
 from tests import synth
 from ai.context import ContextRefiner
 from ai.vision import VisionRefiner
+from ai.beats import label_indices
 from ai.ollama import OllamaClient, extract_json
 from analysis import signals_audio as sa, signals_visual as sv
 from analysis.events import audio_events, speech_intervals
@@ -91,6 +92,19 @@ class AnalysisTests(Base):
         self.assertGreater(peak("scream", self.events[-1]), 0.7)
         self.assertGreater(peak("laugh", self.events[3]), 0.4)
 
+
+    def test_beats_label_mapping_finds_gameplay_audio_classes(self):
+        labels = ["Gunshot, gunfire", "Explosion", "Speech", "Music", "Laughter",
+                  "Vehicle", "Aircraft", "Car", "Dog"]
+        idx = label_indices(labels)
+        self.assertIn(0, idx["gun"])
+        self.assertIn(1, idx["explosion"])
+        self.assertIn(2, idx["speech"])
+        self.assertIn(3, idx["music"])
+        self.assertIn(4, idx["laugh"])
+        self.assertIn(5, idx["vehicle"])
+        self.assertIn(6, idx["vehicle"])
+        self.assertNotIn(8, idx["vehicle"])
 
     def test_beats_suppresses_music_and_speech_false_action_but_keeps_gunfire(self):
         n = 4
