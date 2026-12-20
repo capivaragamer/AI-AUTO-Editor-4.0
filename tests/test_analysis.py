@@ -288,6 +288,17 @@ class OllamaTests(Base):
         self.assertEqual(ms[1].score, 57.0)
         self.assertIn("Piada", ms[0].reason)
 
+    def test_ollama_client_sends_local_images_as_base64(self):
+        import base64
+        from pathlib import Path
+        import tempfile
+        image = Path(tempfile.mkdtemp()) / "frame.jpg"
+        image.write_bytes(b"fake-jpeg-bytes")
+        client = OllamaClient(self.url, "qwen3-vl-test")
+        result = client.generate_json_with_images("Classifique este quadro.", [image])
+        self.assertIsNotNone(result)
+        self.assertEqual(_FakeOllama.prompts[-1]["images"], [base64.b64encode(image.read_bytes()).decode("ascii")])
+
     def test_refiner_without_server_is_harmless(self):
         c = OllamaClient("http://127.0.0.1:9", "qwen2.5:7b")
         ms = self.moments()
