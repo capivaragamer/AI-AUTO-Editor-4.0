@@ -184,7 +184,7 @@ class BEATsBackend:
                 if token:
                     token.check()
                 batch_windows = windows[offset:offset + self.batch_size]
-                batch = self._torch.from_numpy(np.stack(batch_windows).astype(np.float32)).to(self._device)
+                batch = self._torch.from_numpy(np.stack(batch_windows).astype(np.float32))
                 with self._torch.inference_mode():
                     probs = self._model.extract_features(batch)[0].float().cpu().numpy()
                 for row, start_sample in zip(probs, starts[offset:offset + self.batch_size]):
