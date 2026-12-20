@@ -5,13 +5,16 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 datas, binaries, hidden = [(str(ROOT / "resources"), "resources")], [], []
-for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml",\n            "torch", "torchaudio", "torchvision", "silero_vad", "ultralytics", "scenedetect", "scipy",\n            "lap", "ultralytics_thop", "matplotlib"):
+for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml",
+            "torch", "torchaudio", "torchvision", "silero_vad", "ultralytics", "scenedetect", "scipy",
+            "lap", "ultralytics_thop", "matplotlib"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hidden += h
     except Exception:
         pass                                   # pacote opcional ausente: o aplicativo cai no modo "fala por energia"
-hidden += (collect_submodules("ui") + collect_submodules("timeline") + collect_submodules("ai.vendor.beats")\n           + ["PySide6.QtMultimedia", "PySide6.QtTest"])
+hidden += (collect_submodules("ui") + collect_submodules("timeline") + collect_submodules("ai.vendor.beats")
+           + ["PySide6.QtMultimedia", "PySide6.QtTest"])
 
 a = Analysis([str(ROOT / "main.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,
              excludes=["tkinter", "pytest", "tests"], noarchive=False)
