@@ -15,6 +15,8 @@ from pathlib import Path
 
 from app import paths
 
+KINDS = ("thumbs", "waveforms", "proxies", "analysis", "previews", "pcm", "tmp")
+
 
 class CacheManager:
     """Gerencia arquivos temporários e derivados, com diretório isolado por usuário.
@@ -66,13 +68,52 @@ class CacheManager:
         return self.dir("proxies") / f"{self._key(fingerprint)}_{int(height)}p.mp4"
 
     def thumb(self, fingerprint: str) -> Path:
-        return self.dir("thumbnails") / (self._key(fingerprint) + ".jpg")
+        return self.dir("thumbs") / (self._key(fingerprint) + ".jpg")
 
     def strip_dir(self, fingerprint: str) -> Path:
         return self.dir("strips") / self._key(fingerprint)
 
     def text_image(self, key: str) -> Path:
         return self.dir("text") / (self._key(key) + ".png")
+
+    def preview_audio(self, project_id: str) -> Path:
+        return self.dir("previews") / f"{self._key(project_id)}_mix_initial.wav"
+
+    @staticmethod
+    def _folder_size(folder: Path) -> int:
+        total = 0
+        if not folder.exists():
+            return total
+        for item in folder.rglob("*"):
+            try:
+                if item.is_file():
+                    total += item.stat().st_size
+            except OSError:
+                pass
+        return total
+
+    def sizes(self) -> dict[str, int]:
+        return {kind: self._folder_size(self.root / kind) for kind in KINDS}
+
+    def clear(self, kind: str | None = None) -> int:
+        """Apaga somente caches derivados. Temporários recentes são preservados para não interromper tarefas."""
+        targets = KINDS if kind is None else (kind,)
+        if any(k not in KINDS for k in targets):
+            raise ValueError(f"Tipo de cache inválido: {kind}")
+        freed = 0
+        for name in targets:
+            folder = self.root / name
+            if name == "tmp":
+                # Apenas sobras antigas: um render/análise ativo pode estar usando outra pasta.
+                before = self._folder_size(folder)
+                self.cleanup_tmp(older_than_s=24 * 3600)
+                freed += max(0, before - self._folder_size(folder))
+                continue
+            freed += self._folder_size(folder)
+            if folder.exists():
+                shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir(parents=True, exist_ok=True)
+        return freed
 
     def tmp_dir(self) -> Path:
         """Cria uma pasta exclusiva para uma tarefa; quem a criou deve removê-la."""
