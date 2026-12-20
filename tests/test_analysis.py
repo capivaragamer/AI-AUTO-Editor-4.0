@@ -13,6 +13,7 @@ import numpy as np
 from tests.helpers import Base
 from tests import synth
 from ai.context import ContextRefiner
+from ai.vision import VisionRefiner
 from ai.ollama import OllamaClient, extract_json
 from analysis import signals_audio as sa, signals_visual as sv
 from analysis.events import audio_events, speech_intervals
@@ -235,6 +236,52 @@ class AnalysisTests(Base):
         self.assertFalse(text_cues("vamos seguir pela esquerda")["laugh"])
         self.assertTrue(is_hallucination(SpeechSegment(0, 3, "e e e e e e e e", [], -0.3, 0.1)))
         self.assertFalse(is_hallucination(SpeechSegment(0, 3, "olha só aquele avião", [], -0.3, 0.1)))
+
+
+class VisionRefinerTests(Base):
+    def test_visual_refiner_uses_three_frames_and_clamps_changes(self):
+        from unittest.mock import patch
+        from editor.model import MediaRef, Moment
+        tmp = Path(tempfile.mkdtemp(prefix="aae_vision_"))
+        media = MediaRef(id="vision-media", path=str(tmp / "game.mp4"), name="game.mp4", kind="video",
+                         duration=20.0, width=1280, height=720, fps=30.0, has_video=True, has_audio=False,
+                         fingerprint="vision-fp")
+        moment = Moment(id="vision-moment", media_id=media.id, start=1.0, end=4.0, score=50,
+                        category="fala", confidence=0.5)
+        class FakeVisionClient:
+            model = "qwen3-vl-test"
+            def available(self): return True
+            def has_model(self): return True
+            def unload(self): pass
+            def generate_json_with_images(self, prompt, image_paths, system, keep_alive, num_ctx):
+                self.paths = list(image_paths)
+                return {"id": moment.id, "categoria": "acao", "ajuste": 99, "confianca": 0.9,
+                        "evidencia": "Explosão visível e clarão no centro da cena.",
+                        "motivo": "A sequência visual confirma um evento explosivo."}
+        client = FakeVisionClient()
+        def fake_ffmpeg(args, **kwargs):
+            Path(args[-1]).write_bytes(b"jpeg-frame")
+        with patch("ai.vision.ff.run", side_effect=fake_ffmpeg):
+            stats = VisionRefiner(client).refine(media, [moment], CacheManager(tmp / "cache"))
+        self.assertEqual(stats.asked, 1)
+        self.assertEqual(stats.failed, 0)
+        self.assertEqual(stats.changed, 1)
+        self.assertEqual(len(client.paths), 3)
+        self.assertEqual(moment.category, "acao")
+        self.assertEqual(moment.score, 60)
+        self.assertTrue(any("Qwen3-VL" in e for e in moment.visual_evidence))
+        self.assertGreater(moment.confidence, 0.5)
+
+    def test_visual_refiner_skips_when_model_is_not_installed(self):
+        from editor.model import MediaRef
+        class MissingVisionClient:
+            model = "qwen3-vl-test"
+            def available(self): return True
+            def has_model(self): return False
+        media = MediaRef(id="m", path="missing.mp4", name="missing.mp4", kind="video", duration=10,
+                         width=640, height=360, fps=30, has_video=True, has_audio=False)
+        stats = VisionRefiner(MissingVisionClient()).refine(media, [], CacheManager(Path(tempfile.mkdtemp())))
+        self.assertIn("não está instalado", stats.skipped_reason)
 
 
 class _FakeOllama(BaseHTTPRequestHandler):
