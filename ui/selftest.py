@@ -53,6 +53,7 @@ def run(argv: list[str]) -> int:
     if not os.environ.get("QT_QPA_PLATFORM"):
         os.environ.pop("QT_QPA_PLATFORM", None)
     rep = Report()
+    rep.begin("Preparar diretório temporário e ambiente Qt")
     home = Path(tempfile.mkdtemp(prefix="aae_selftest_"))
     os.environ["AIAE_HOME"] = str(home)
     shots = home / "capturas"
@@ -115,6 +116,10 @@ def run(argv: list[str]) -> int:
     cfg = Settings()
     cfg.ai.use_ollama = False
     cfg.ai.whisper_enabled = False
+    # O smoke test CI não instala pesos/dependências opcionais CUDA:
+    # mantém a análise determinística e sem tentativas de baixar modelos.
+    cfg.ai.silero_vad_enabled = False
+    cfg.ai.scene_detector_enabled = False
     cfg.export.preset = "project"
     cfg.export.quality = "balanced"
     cfg.export.encoder = "auto"
