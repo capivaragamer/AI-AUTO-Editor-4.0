@@ -118,7 +118,7 @@ class AnalysisTests(Base):
 
     def test_beats_label_mapping_finds_gameplay_audio_classes(self):
         labels = ["Gunshot, gunfire", "Explosion", "Speech", "Music", "Laughter",
-                  "Vehicle", "Aircraft", "Car", "Dog"]
+                  "Vehicle", "Aircraft", "Car", "Dog", "Crash cymbal", "Vehicle crash"]
         idx = label_indices(labels)
         self.assertIn(0, idx["gun"])
         self.assertIn(1, idx["explosion"])
@@ -128,6 +128,8 @@ class AnalysisTests(Base):
         self.assertIn(5, idx["vehicle"])
         self.assertIn(6, idx["vehicle"])
         self.assertNotIn(8, idx["vehicle"])
+        self.assertNotIn(9, idx["impact"])  # crash cymbal não é colisão
+        self.assertIn(10, idx["impact"])
 
     def test_beats_suppresses_music_and_speech_false_action_but_keeps_gunfire(self):
         n = 4
