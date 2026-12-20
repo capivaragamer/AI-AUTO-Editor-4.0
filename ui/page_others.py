@@ -178,6 +178,8 @@ class ModelsPage(QWidget):
             self.ctx.ollama_vision.unload()
         if self.ctx.ollama_thinking is not None:
             self.ctx.ollama_thinking.unload()
+        if getattr(self.ctx, "beats", None) is not None:
+            self.ctx.beats.unload()
         self.sv.toast("ok", "Pedi ao Ollama para liberar a GPU. O Whisper é descarregado ao fim de cada transcrição.")
 
     def refresh(self) -> None:
@@ -190,7 +192,7 @@ class ModelsPage(QWidget):
         self.table.setRowCount(len(models))
         cur_w, cur_o, cur_v, cur_t = ctx.profile.whisper_model, ctx.settings.ai.ollama_model, ctx.settings.ai.ollama_vision_model, ctx.settings.ai.ollama_thinking_model
         for i, m in enumerate(models):
-            using = (m.kind == "whisper" and m.key == cur_w) or (m.kind == "ollama" and m.key == cur_o) or (m.kind == "vision" and m.key == cur_v) or (m.kind == "thinking" and m.key == cur_t)
+            using = (m.kind == "whisper" and m.key == cur_w) or (m.kind == "ollama" and m.key == cur_o) or (m.kind == "vision" and m.key == cur_v) or (m.kind == "thinking" and m.key == cur_t) or (m.kind == "beats" and ctx.settings.ai.beats_enabled)
             state = ("✔ instalado" if m.installed else "não instalado") + (" · em uso" if using else "") + {"pesado": " · ⚠ pesado", "sem_gpu": " · CPU"}.get(m.compat, "")
             for c, v in enumerate((m.title, m.purpose, f"{m.size_gb:.1f} GB", f"~{m.vram_gb:.1f} GB", m.speed, state)):
                 it = QTableWidgetItem(v)
@@ -215,6 +217,8 @@ class ModelsPage(QWidget):
             self.ctx.settings.ai.ollama_vision_model = m.key
         elif m.kind == "thinking":
             self.ctx.settings.ai.ollama_thinking_model = m.key
+        elif m.kind == "beats":
+            self.ctx.settings.ai.beats_enabled = True
         else:
             self.ctx.settings.ai.ollama_model = m.key
         self.ctx.settings.save()
@@ -226,6 +230,9 @@ class ModelsPage(QWidget):
         if m.kind == "whisper":
             from ai.catalog import download_whisper
             worker = lambda tok, pg: download_whisper(m.key, tok, pg)
+        elif m.kind == "beats":
+            from ai.catalog import download_beats_checkpoint
+            worker = lambda tok, pg: download_beats_checkpoint(lambda f, s: pg(f, s))
         else:
             if not ctx.ollama.available():
                 QMessageBox.information(self, "Ollama não está rodando", "Instale o Ollama (ollama.com) e deixe-o aberto; depois clique em Baixar de novo.")
