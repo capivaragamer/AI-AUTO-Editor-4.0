@@ -44,6 +44,7 @@ class AiSettings:
     ollama_model: str = "qwen2.5:7b"
     ollama_vision_model: str = ""
     ollama_thinking_model: str = ""
+    beats_enabled: bool = False
     auto_analyze: bool = True          # analisar sozinho ao importar um vídeo
     action_sensitivity: int = 50       # 0..100
     focus: str = "balanced"            # balanced | action | speech | humor
