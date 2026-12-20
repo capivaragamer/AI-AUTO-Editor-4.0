@@ -346,6 +346,7 @@ class AppContext:
         self.governor.profile = self.profile
         self.autosaver.configure(self.settings.autosave.interval_s, self.settings.autosave.enabled)
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
+        self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
 
     # ================================================================== encerramento
     def shutdown(self) -> None:
