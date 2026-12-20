@@ -304,7 +304,7 @@ class AppContext:
 
     def export_worker(self, out_path: str | Path, es: EncodeSettings, token: CancelToken,
                       progress: Callable[[float, str], None], project: Project | None = None) -> ExportResult:
-        ex = Exporter(project or self.project, self.cache, self.settings, self.hw, self.profile, self.pcm, self.history)
+        ex = Exporter(project or self.project, self.cache, self.settings, self.hw, self.profile, self.pcm, self.history, gate=self.gate)
         return ex.export(out_path, es, token, progress)
 
     def export_job(self, out_path: str | Path, es: EncodeSettings) -> Callable[[CancelToken, Callable[[float, str], None]], ExportResult]:
