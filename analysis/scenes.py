@@ -30,4 +30,4 @@ def detect_scene_cuts(path: str | Path, adaptive_threshold: float = 3.0,
         scenes = manager.get_scene_list(start_in_scene=True)
         return [float(scene[0].get_seconds()) for scene in scenes[1:]]
     finally:
-        video.release()
+        video.close()
