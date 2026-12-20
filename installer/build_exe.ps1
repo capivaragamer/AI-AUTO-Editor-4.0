@@ -23,6 +23,14 @@ if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar as dependências." }
 & $vpy -m pip install -r requirements-gpu.txt
 if ($LASTEXITCODE -ne 0) { Write-Warning "Não consegui instalar as bibliotecas CUDA do Whisper (opcional). A transcrição usará a CPU." }
 
+# Se INSTALAR_IA_GPU.bat já foi executado, o spec inclui PyTorch, Silero, YOLO e BEATs.
+$advancedAI = & $vpy -c "import importlib.util; print('SIM' if importlib.util.find_spec('torch') and importlib.util.find_spec('torchaudio') else 'NAO')"
+if ($advancedAI -eq "SIM") {
+    Write-Host "IA avançada detectada: PyTorch/CUDA, BEATs, Silero e YOLO serão incluídos no pacote (build maior)." -ForegroundColor Green
+} else {
+    Write-Warning "IA avançada não detectada. Para incluí-la no executável, execute INSTALAR_IA_GPU.bat antes de GERAR_EXECUTAVEL.bat."
+}
+
 # 2) FFmpeg (com NVENC) — baixado uma vez e verificado por SHA-256
 $ffDir = Join-Path $root "installer\ffmpeg"
 if (-not (Test-Path (Join-Path $ffDir "ffmpeg.exe"))) {
