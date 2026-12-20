@@ -190,7 +190,7 @@ class AnalysisPipeline:
                     if wav.exists():
                         try:
                             mux.set("audio", 0.84, "Classificando tiros, explosões, fala e música com BEATs…")
-                            extra = self.beats_backend.classify(wav, media.duration, token,
+                            extra = self.beats_backend.classify(wav, a.duration, token,
                                 lambda f: mux.set("audio", 0.84 + 0.15 * f, "BEATs: classificando eventos acústicos…"))
                             a.arrays.update(extra)
                             feature_dirty["v"] = True
