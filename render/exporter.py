@@ -212,6 +212,7 @@ class Exporter:
         plans = [gb.chunk(i, a, b) for i, (a, b) in enumerate(spans)]
         work = self.cache.tmp_dir()
         part_out = out_path.with_name(out_path.stem + ".part" + out_path.suffix)
+        repair_out = out_path.with_name(out_path.stem + ".repair" + out_path.suffix)
         mix_rep: MixReport | None = None
         try:
             # ---------------- áudio
@@ -276,7 +277,6 @@ class Exporter:
             if not val.ok and cadence_only:
                 # A concatenação por cópia pode preservar uma descontinuidade de PTS
                 # entre partes. Reencoda só neste caso, normalizando a cadência CFR.
-                repair_out = work / ("cadence_repair" + out_path.suffix)
                 repair_out.unlink(missing_ok=True)
 
                 def repair_with(encoder: ResolvedEncoder) -> None:
@@ -334,4 +334,5 @@ class Exporter:
                                 len(chunks), reused, warnings, val, hist_id, mix_rep, entry)
         finally:
             part_out.unlink(missing_ok=True)
+            repair_out.unlink(missing_ok=True)
             shutil.rmtree(work, ignore_errors=True)
