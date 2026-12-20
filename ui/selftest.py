@@ -26,20 +26,20 @@ class Report:
         self.path = Path(configured) if configured else None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text("AI AUTO EDITOR — autoteste iniciado\\n", encoding="utf-8")
+            self.path.write_text("AI AUTO EDITOR — autoteste iniciado\n", encoding="utf-8")
 
     def _persist(self, line: str) -> None:
         print(line, flush=True)
         if self.path:
             with self.path.open("a", encoding="utf-8") as stream:
-                stream.write(line + "\\n")
+                stream.write(line + "\n")
                 stream.flush()
 
     def begin(self, name: str) -> None:
         self._persist(f"[INICIO] {name} — {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
     def add(self, status: str, name: str, detail: str = "") -> None:
-        line = f"[{status:5s}] {name}" + (f"\\n        {detail}".rstrip() if detail else "")
+        line = f"[{status:5s}] {name}" + (f"\n        {detail}".rstrip() if detail else "")
         self.lines.append(line)
         if status == "FALHA":
             self.failed += 1
@@ -71,7 +71,7 @@ def run(argv: list[str]) -> int:
             rep.add("OK", name, result if isinstance(result, str) else "")
             return result
         except Exception:  # noqa: BLE001
-            rep.add("FALHA", name, traceback.format_exc().replace("\\n", "\\n        "))
+            rep.add("FALHA", name, traceback.format_exc().replace("\n", "\n        "))
             return None
 
     # ---------------------------------------------------------------- ambiente
