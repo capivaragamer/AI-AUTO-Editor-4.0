@@ -82,7 +82,7 @@ class HwTests(Base):
     def test_qwen3_vl_models_are_catalogued_and_flagged_for_vram(self):
         class FakeOllama:
             def installed_models(self):
-                return [{"name": VISION_MODELS[0][0]}]
+                return [{"name": VISION_MODELS[0][1]}]
         entries = catalog(self.rtx3070(), 6.5, FakeOllama())
         vision = [m for m in entries if m.kind == "vision"]
         self.assertEqual(len(vision), 2)
