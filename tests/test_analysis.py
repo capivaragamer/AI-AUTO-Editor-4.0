@@ -92,6 +92,34 @@ class AnalysisTests(Base):
         self.assertGreater(peak("laugh", self.events[3]), 0.4)
 
 
+    def test_beats_suppresses_music_and_speech_false_action_but_keeps_gunfire(self):
+        n = 4
+        keys = ("db_max", "calm_db", "flat", "low_db", "mid_db", "low_jump", "loud", "onset_rate",
+                "crest", "period", "centroid", "mod_syl", "voice")
+        arrays = {key: np.zeros(n, dtype=np.float32) for key in keys}
+        arrays["db_max"][:] = 0
+        arrays["calm_db"][:] = -30
+        arrays["flat"][:] = 0.5
+        arrays["loud"][:] = 20
+        arrays["crest"][:] = 13
+        arrays["period"][:] = 0.1
+        arrays["centroid"][:] = 1000
+        base = audio_events(sa.AudioFeatures(duration=n * sa.BIN, n=n, arrays=arrays))
+        arrays.update({
+            "beats_music": np.full(n, 0.95, dtype=np.float32),
+            "beats_speech": np.full(n, 0.95, dtype=np.float32),
+            "beats_gun": np.zeros(n, dtype=np.float32),
+            "beats_explosion": np.zeros(n, dtype=np.float32),
+            "beats_impact": np.zeros(n, dtype=np.float32),
+            "beats_laugh": np.zeros(n, dtype=np.float32),
+        })
+        filtered = audio_events(sa.AudioFeatures(duration=n * sa.BIN, n=n, arrays=arrays))
+        self.assertLess(filtered["action"].max(), base["action"].max())
+        arrays["beats_gun"][:] = 0.95
+        gunfire = audio_events(sa.AudioFeatures(duration=n * sa.BIN, n=n, arrays=arrays))
+        self.assertGreater(gunfire["gun"].max(), 0.8)
+        self.assertGreater(gunfire["action"].max(), 0.8)
+
     def test_audio_events_keep_array_lengths_for_very_short_clips(self):
         # np.convolve(mode="same") devolvia 5 valores para entradas menores que o kernel.
         # Isso desalinhava as curvas e podia quebrar a fusão de momentos em vídeos curtos.
