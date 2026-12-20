@@ -1,5 +1,6 @@
 import shutil
 import tempfile
+from contextlib import contextmanager
 import threading
 import time
 import unittest
@@ -100,6 +101,20 @@ class ExportTests(Base):
         return res
 
     # ------------------------------------------------------------------ cortes, ordem, quadros
+    def test_export_enters_gpu_gate_before_render_and_releases_after(self):
+        events = []
+        class FakeGate:
+            @contextmanager
+            def use(self, owner):
+                events.append(("enter", owner))
+                yield
+                events.append(("exit", owner))
+        self.e.add_media_clip(self.m_src.id, "V1", 0, src_in=1.0, duration=1.0)
+        exporter = Exporter(self.p, self.cache, self.cfg, self.hw, self.profile, self.pcm, self.hist, gate=FakeGate())
+        result = exporter.export(self.out, self.es())
+        self.assertTrue(result.validation.ok, result.validation.problems)
+        self.assertEqual(events, [("enter", "nvenc"), ("exit", "nvenc")])
+
     def test_cuts_order_and_every_frame_match_the_model(self):
         a = self.e.add_media_clip(self.m_src.id, "V1", 0, src_in=1.0, duration=1.0)
         b = self.e.add_media_clip(self.m_src.id, "V1", 1.0, src_in=5.0, duration=1.5)
