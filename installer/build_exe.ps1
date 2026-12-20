@@ -28,6 +28,11 @@ if (-not (Test-Path ".venv-build\Scripts\python.exe")) {
     if ($LASTEXITCODE -ne 0) { throw "Não foi possível criar .venv-build." }
 }
 $vpy = Join-Path $root ".venv-build\Scripts\python.exe"
+if (-not (Test-Path $vpy)) { throw "O ambiente .venv-build não foi criado corretamente." }
+$venvInfo = & $vpy -c "import struct,sys; print(f'{sys.version_info.major}.{sys.version_info.minor}|{struct.calcsize(chr(80))*8}')"
+if ($LASTEXITCODE -ne 0 -or $venvInfo.Trim() -ne "$PythonVersion|64") {
+    throw ".venv-build não usa Python $PythonVersion de 64 bits. Apague somente a pasta .venv-build e execute novamente."
+}
 & $vpy -m pip install --upgrade pip wheel
 if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar pip/wheel." }
 Write-Host "Instalando dependências de execução e build..." -ForegroundColor Cyan
@@ -62,8 +67,8 @@ if (-not (Test-Path $ffExe) -or -not (Test-Path $probeExe)) {
     $zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
     $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
     Write-Host "Baixando FFmpeg essentials..." -ForegroundColor Cyan
-    Invoke-WebRequest $url -OutFile $zip
-    $checksumResponse = Invoke-WebRequest "$url.sha256"
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+    $checksumResponse = Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256"
     $hashMatch = [regex]::Match([string]$checksumResponse.Content, '(?i)\b[0-9a-f]{64}\b')
     if (-not $hashMatch.Success) { throw "O servidor não forneceu um SHA-256 válido para o FFmpeg. Build interrompido por segurança." }
     $expected = $hashMatch.Value.ToLowerInvariant()
