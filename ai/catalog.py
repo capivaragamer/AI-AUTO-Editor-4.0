@@ -91,20 +91,20 @@ def catalog(hw: HardwareInfo, vram_budget_gb: float, ollama: OllamaClient | None
     beats = ModelEntry("beats_iter3_plus_AS2M_cpt2", "beats", "BEATs iter3+ AS2M (cpt2)",
                        "Classificação de tiros, explosões, fala, música, risadas e veículos", 0.36, 0.8,
                        "Janelas de 2 s · GPU", beats_installed)
+    beats.note = "Execute INSTALAR_IA_GPU.bat antes do download; o checkpoint é baixado uma vez e validado por SHA-256."
     if not hw.gpu.present:
-        beats.compat, beats.note = "sem_gpu", "Sem GPU NVIDIA: BEATs ainda pode rodar na CPU, mas será mais lento."
+        beats.compat, beats.note = "sem_gpu", "Sem GPU NVIDIA: BEATs ainda pode rodar na CPU, mas será mais lento. " + beats.note
     out.append(beats)
     yp = yolo_checkpoint_path()
     yolo_installed = yp.is_file() and yp.stat().st_size > 100 * 1024 * 1024
     yolo = ModelEntry("yolo11x", "yolo", "YOLO11x + ByteTrack",
                       "Rastreia aviões e veículos em quadros de momentos ambíguos", 0.11, 2.2,
                       "6 quadros/trecho · GPU", yolo_installed)
+    yolo.note = "Execute INSTALAR_IA_GPU.bat antes do download. O rastreamento roda antes do Qwen para liberar VRAM."
     if not hw.gpu.present:
-        yolo.compat, yolo.note = "sem_gpu", "Sem GPU NVIDIA: o rastreamento pode funcionar na CPU, mas será lento."
+        yolo.compat, yolo.note = "sem_gpu", "Sem GPU NVIDIA: o rastreamento pode funcionar na CPU, mas será lento. " + yolo.note
     elif yolo.vram_gb > vram_budget_gb:
-        yolo.compat, yolo.note = "pesado", "Rastreamento pesado; é executado separado de BEATs e Qwen para liberar VRAM."
-    else:
-        yolo.note = "Executado antes da IA visual; o bloqueio de GPU descarrega BEATs/Ollama antes de carregar YOLO."
+        yolo.compat, yolo.note = "pesado", "Rastreamento pesado; é executado separado de BEATs e Qwen para liberar VRAM. " + yolo.note
     out.append(yolo)
     return out
 
