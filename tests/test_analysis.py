@@ -16,6 +16,7 @@ from ai.context import ContextRefiner
 from ai.vision import VisionRefiner
 from ai.beats import label_indices
 from analysis.vad import SileroVADBackend
+from analysis.scenes import detect_scene_cuts
 from analysis.objects import ObjectStats, summarize_tracks
 from ai.ollama import OllamaClient, extract_json
 from analysis import signals_audio as sa, signals_visual as sv
@@ -69,6 +70,7 @@ class AnalysisTests(Base):
         cls.profile = build_profile(hw, cfg)
         cls.ai = cfg.ai
         cls.ai.use_ollama = False
+        cls.ai.scene_detector_enabled = False
 
     def pipeline(self, backend=None, refiner=None):
         return AnalysisPipeline(self.cache, self.profile, self.ai, speech_backend=backend, refiner=refiner)
@@ -174,6 +176,12 @@ class AnalysisTests(Base):
             for name, values in result.items():
                 self.assertEqual(len(values), n, f"{name} deve manter {n} bins")
                 self.assertTrue(np.isfinite(values).all(), name)
+
+    def test_pyscenedetect_adaptive_detector_runs_on_gameplay_video(self):
+        video = self.tmp / "scene_detector.mp4"
+        synth.make_event_video(video, duration=8, fps=15, events=[synth.Event("explosion", 4, 1.0)])
+        cuts = detect_scene_cuts(video, adaptive_threshold=3.0, min_scene_len=8, frame_skip=1)
+        self.assertTrue(all(0.0 <= t <= 8.0 for t in cuts))
 
     def test_visual_events(self):
         v = sv.visual_features(str(self.video), 66.0)
@@ -295,6 +303,7 @@ class AnalysisTests(Base):
         cfg = Settings()
         cfg.ai.use_ollama = False
         cfg.ai.whisper_enabled = False
+        cfg.ai.scene_detector_enabled = False
         hw = HardwareInfo(threads=4, ram_total_gb=8)
         profile = build_profile(hw, cfg)
         class FakeBEATs:
