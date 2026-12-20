@@ -45,6 +45,7 @@ def _prompt(moment: Moment, times: list[float]) -> str:
         "São quadros sequenciais de um mesmo trecho de gameplay, na ordem apresentada. "
         f"Trecho: {moment.start:.2f}s até {moment.end:.2f}s. Quadros em: {stamps}. "
         f"Categoria detectada pelos sinais locais: {moment.category}; nota: {moment.score:.1f}. "
+        f"Evidências visuais anteriores: {'; '.join(moment.visual_evidence[:4]) or 'nenhuma'}. "
         f"Evidências de áudio: {'; '.join(moment.audio_evidence[:3]) or 'nenhuma'}. "
         f"Transcrição: {(moment.transcript or 'sem fala reconhecida')[:240]}. "
         f"Categorias permitidas: {categories}. "
