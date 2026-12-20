@@ -359,6 +359,14 @@ class AppContext:
         return catalog(self.hw, self.profile.max_vram_gb, self.ollama)
 
     def refresh_profile(self) -> None:
+        # Libera modelos da configuração anterior antes de recriar os clientes.
+        for client in (getattr(self, "ollama", None), getattr(self, "ollama_vision", None),
+                       getattr(self, "ollama_thinking", None)):
+            if client is not None:
+                client.unload()
+        old_beats = getattr(self, "beats", None)
+        if old_beats is not None:
+            old_beats.unload()
         self.profile = build_profile(self.hw, self.settings)
         self.governor.profile = self.profile
         self.autosaver.configure(self.settings.autosave.interval_s, self.settings.autosave.enabled)
