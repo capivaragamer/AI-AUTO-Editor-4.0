@@ -79,6 +79,7 @@ class AppContext:
         self.pcm = PcmCache(self.cache, 48000)
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
         self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
+        self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
         self.project: Project = Project("Novo projeto")
         self.editor = Editor(self.project, self.settings.audio.music_default_db)
         self._project_listeners: list[Callable[[Project], None]] = []
@@ -192,7 +193,7 @@ class AppContext:
     # ================================================================== análise
     def make_pipeline(self, with_llm: bool = True) -> AnalysisPipeline:
         refiner = ContextRefiner(self.ollama, gate=self.gate) if (with_llm and self.settings.ai.use_ollama) else None
-        vision = VisionRefiner(self.ollama_vision, gate=self.gate) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
+        vision = VisionRefiner(self.ollama_vision, gate=self.gate, thinking_client=self.ollama_thinking) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
         return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner,
                                 paths.models_dir(), vision_refiner=vision)
 
@@ -338,6 +339,11 @@ class AppContext:
             out.append(Check("Qwen3-VL (revisão visual)", vision_ok,
                              "modelo visual instalado" if vision_ok else f"modelo visual não instalado: {self.settings.ai.ollama_vision_model}",
                              f"Na aba Modelos, baixe {self.settings.ai.ollama_vision_model}."))
+        if self.settings.ai.ollama_thinking_model:
+            thinking_ok = up and self.ollama.has_model(self.settings.ai.ollama_thinking_model)
+            out.append(Check("Qwen3-VL Thinking (segunda opinião)", thinking_ok,
+                             "modelo Thinking instalado" if thinking_ok else f"modelo Thinking não instalado: {self.settings.ai.ollama_thinking_model}",
+                             f"Na aba Modelos, baixe {self.settings.ai.ollama_thinking_model}."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
@@ -352,6 +358,7 @@ class AppContext:
         self.autosaver.configure(self.settings.autosave.interval_s, self.settings.autosave.enabled)
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
         self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
+        self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
 
     # ================================================================== encerramento
     def shutdown(self) -> None:
