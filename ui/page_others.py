@@ -192,7 +192,7 @@ class ModelsPage(QWidget):
         self.table.setRowCount(len(models))
         cur_w, cur_o, cur_v, cur_t = ctx.profile.whisper_model, ctx.settings.ai.ollama_model, ctx.settings.ai.ollama_vision_model, ctx.settings.ai.ollama_thinking_model
         for i, m in enumerate(models):
-            using = (m.kind == "whisper" and m.key == cur_w) or (m.kind == "ollama" and m.key == cur_o) or (m.kind == "vision" and m.key == cur_v) or (m.kind == "thinking" and m.key == cur_t) or (m.kind == "beats" and ctx.settings.ai.beats_enabled)
+            using = (m.kind == "whisper" and m.key == cur_w) or (m.kind == "ollama" and m.key == cur_o) or (m.kind == "vision" and m.key == cur_v) or (m.kind == "thinking" and m.key == cur_t) or (m.kind == "beats" and ctx.settings.ai.beats_enabled and m.installed)
             state = ("✔ instalado" if m.installed else "não instalado") + (" · em uso" if using else "") + {"pesado": " · ⚠ pesado", "sem_gpu": " · CPU"}.get(m.compat, "")
             for c, v in enumerate((m.title, m.purpose, f"{m.size_gb:.1f} GB", f"~{m.vram_gb:.1f} GB", m.speed, state)):
                 it = QTableWidgetItem(v)
