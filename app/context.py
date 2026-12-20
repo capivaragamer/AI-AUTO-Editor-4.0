@@ -19,6 +19,7 @@ from ai.montage import MontageOptions, MontagePlan, plan_montage
 from ai.ollama import OllamaClient
 from ai.vision import VisionRefiner
 from ai.beats import BEATsBackend
+from analysis.vad import SileroVADBackend
 from analysis.moments import AnalysisOptions
 from analysis.pipeline import AnalysisPipeline, AnalysisReport
 from analysis.speech import whisper_installed
@@ -72,6 +73,7 @@ class AppContext:
         self.governor = Governor(self.monitor, self.profile)
         self.gate = GpuGate()
         self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
+        self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
         self.tasks = TaskManager(max_workers=3)
         self.history = UsageHistory()
         self.io = ProjectIO(keep_backups=self.settings.autosave.keep_backups)
@@ -197,7 +199,7 @@ class AppContext:
         refiner = ContextRefiner(self.ollama, gate=self.gate) if (with_llm and self.settings.ai.use_ollama) else None
         vision = VisionRefiner(self.ollama_vision, gate=self.gate, thinking_client=self.ollama_thinking) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
         return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner,
-                                paths.models_dir(), vision_refiner=vision, beats_backend=self.beats)
+                                paths.models_dir(), vision_refiner=vision, beats_backend=self.beats, vad_backend=self.vad)
 
     def analysis_options(self) -> AnalysisOptions:
         a = self.settings.ai
@@ -350,6 +352,10 @@ class AppContext:
             beats_ok, beats_detail = self.beats.available() if self.beats is not None else (False, "BEATs desativado.")
             out.append(Check("BEATs iter3+ AS2M", beats_ok, beats_detail,
                              "Na aba Modelos, baixe BEATs e instale as dependências em INSTALAR_IA_GPU.bat."))
+        if self.settings.ai.silero_vad_enabled:
+            vad_ok, vad_detail = self.vad.available() if self.vad is not None else (False, "Silero VAD desativado.")
+            out.append(Check("Silero VAD", vad_ok, vad_detail,
+                             "Execute INSTALAR_IA_GPU.bat para instalar Silero VAD e PyTorch."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
@@ -367,6 +373,9 @@ class AppContext:
         old_beats = getattr(self, "beats", None)
         if old_beats is not None:
             old_beats.unload()
+        old_vad = getattr(self, "vad", None)
+        if old_vad is not None:
+            old_vad.unload()
         self.profile = build_profile(self.hw, self.settings)
         self.governor.profile = self.profile
         self.autosaver.configure(self.settings.autosave.interval_s, self.settings.autosave.enabled)
@@ -374,6 +383,7 @@ class AppContext:
         self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
         self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
         self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
+        self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
 
     # ================================================================== encerramento
     def shutdown(self) -> None:
