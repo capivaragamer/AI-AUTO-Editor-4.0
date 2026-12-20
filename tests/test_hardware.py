@@ -92,6 +92,15 @@ class HwTests(Base):
         self.assertEqual(vision[0].compat, "pesado")
         self.assertIn("projetor visual", vision[0].note)
 
+    def test_yolo11x_is_available_in_model_catalog(self):
+        class FakeOllama:
+            def installed_models(self): return []
+        entries = catalog(self.rtx3070(), 6.5, FakeOllama())
+        yolo = next(m for m in entries if m.kind == "yolo")
+        self.assertEqual(yolo.key, "yolo11x")
+        self.assertEqual(yolo.vram_gb, 2.2)
+        self.assertFalse(yolo.installed)
+
     def test_gpu_gate_unloads_other_owner(self):
         g, log = GpuGate(), []
         g.register_unloader("ollama", lambda: log.append("ollama descarregado"))
