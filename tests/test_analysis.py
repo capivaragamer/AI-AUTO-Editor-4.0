@@ -272,6 +272,36 @@ class VisionRefinerTests(Base):
         self.assertTrue(any("Qwen3-VL" in e for e in moment.visual_evidence))
         self.assertGreater(moment.confidence, 0.5)
 
+    def test_thinking_model_is_called_only_for_low_confidence_visual_result(self):
+        from unittest.mock import patch
+        from editor.model import MediaRef, Moment
+        tmp = Path(tempfile.mkdtemp(prefix="aae_thinking_"))
+        media = MediaRef(id="thinking-media", path=str(tmp / "game.mp4"), name="game.mp4", kind="video",
+                         duration=20.0, width=1280, height=720, fps=30.0, has_video=True, has_audio=False,
+                         fingerprint="thinking-fp")
+        moment = Moment(id="thinking-moment", media_id=media.id, start=1.0, end=4.0, score=50, category="fala")
+        class FakeClient:
+            def __init__(self, result): self.result, self.calls = result, 0
+            def available(self): return True
+            def has_model(self): return True
+            def unload(self): pass
+            def generate_json_with_images(self, *args, **kwargs):
+                self.calls += 1
+                return self.result
+        primary = FakeClient({"id": moment.id, "categoria": "fala", "ajuste": 0, "confianca": 0.4,
+                              "evidencia": "Não há confirmação visual conclusiva."})
+        thinking = FakeClient({"id": moment.id, "categoria": "combate", "ajuste": 8, "confianca": 0.92,
+                               "evidencia": "Clarão e impacto visíveis nos quadros."})
+        def fake_ffmpeg(args, **kwargs):
+            Path(args[-1]).write_bytes(b"jpeg-frame")
+        with patch("ai.vision.ff.run", side_effect=fake_ffmpeg):
+            stats = VisionRefiner(primary, thinking_client=thinking).refine(media, [moment], CacheManager(tmp / "cache"))
+        self.assertEqual(primary.calls, 1)
+        self.assertEqual(thinking.calls, 1)
+        self.assertEqual(stats.thinking_asked, 1)
+        self.assertEqual(stats.thinking_used, 1)
+        self.assertEqual(moment.category, "combate")
+
     def test_visual_refiner_skips_when_model_is_not_installed(self):
         from editor.model import MediaRef
         class MissingVisionClient:
