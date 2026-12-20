@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ai.ollama import OllamaClient
+from ai.beats import checkpoint_path, download_checkpoint as download_beats_checkpoint
 from analysis.speech import whisper_installed
 from app import paths
 from hardware.detect import HardwareInfo
@@ -14,7 +15,7 @@ from hardware.detect import HardwareInfo
 @dataclass
 class ModelEntry:
     key: str
-    kind: str                  # whisper | ollama | vision | thinking
+    kind: str                  # whisper | ollama | vision | thinking | beats
     title: str
     purpose: str
     size_gb: float
@@ -84,6 +85,14 @@ def catalog(hw: HardwareInfo, vram_budget_gb: float, ollama: OllamaClient | None
         elif vram > vram_budget_gb:
             e.compat = "pesado"
         out.append(e)
+    bp = checkpoint_path()
+    beats_installed = bp.is_file() and bp.stat().st_size > 300 * 1024 * 1024
+    beats = ModelEntry("beats_iter3_plus_AS2M_cpt2", "beats", "BEATs iter3+ AS2M (cpt2)",
+                       "Classificação de tiros, explosões, fala, música, risadas e veículos", 0.36, 0.8,
+                       "Janelas de 2 s · GPU", beats_installed)
+    if not hw.gpu.present:
+        beats.compat, beats.note = "sem_gpu", "Sem GPU NVIDIA: BEATs ainda pode rodar na CPU, mas será mais lento."
+    out.append(beats)
     return out
 
 
