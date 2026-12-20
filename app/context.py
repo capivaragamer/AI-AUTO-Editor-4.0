@@ -356,6 +356,11 @@ class AppContext:
             vad_ok, vad_detail = self.vad.available() if self.vad is not None else (False, "Silero VAD desativado.")
             out.append(Check("Silero VAD", vad_ok, vad_detail,
                              "Execute INSTALAR_IA_GPU.bat para instalar Silero VAD e PyTorch."))
+        if self.settings.ai.scene_detector_enabled:
+            from analysis.scenes import available as scene_available
+            scene_ok, scene_detail = scene_available()
+            out.append(Check("PySceneDetect AdaptiveDetector", scene_ok, scene_detail,
+                             "Execute INSTALAR_IA_GPU.bat para instalar PySceneDetect."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
