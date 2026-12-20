@@ -1,10 +1,12 @@
 """Cliente mínimo do Ollama (IA local). Só biblioteca padrão: sem dependências extras."""
 from __future__ import annotations
 
+import base64
 import json
 import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Callable
 
 from app.tasks import CancelToken
@@ -54,11 +56,26 @@ class OllamaClient:
         return False
 
     # ---------------------------------------------------------------- uso
-    def generate_json(self, prompt: str, system: str = "", keep_alive: str = "3m", num_ctx: int = 4096) -> dict | None:
+    def generate_json(self, prompt: str, system: str = "", keep_alive: str = "3m", num_ctx: int = 4096,
+                     images: list[str] | None = None) -> dict | None:
+        """Gera JSON localmente; images recebe imagens em base64 para modelos visão-linguagem."""
         payload = {"model": self.model, "prompt": prompt, "system": system, "stream": False, "format": "json",
                    "keep_alive": keep_alive, "options": {"temperature": 0.2, "num_ctx": num_ctx}}
+        if images:
+            payload["images"] = images
         out = self._req("/api/generate", payload)
         return extract_json(out.get("response", ""))
+
+    def generate_json_with_images(self, prompt: str, image_paths: list[str | Path], system: str = "",
+                                  keep_alive: str = "3m", num_ctx: int = 4096) -> dict | None:
+        """Envia imagens locais ao endpoint Ollama sem rede externa nem dependência adicional."""
+        encoded: list[str] = []
+        for path in image_paths:
+            p = Path(path)
+            if not p.is_file():
+                raise OllamaError(f"Imagem para análise não encontrada: {p}")
+            encoded.append(base64.b64encode(p.read_bytes()).decode("ascii"))
+        return self.generate_json(prompt, system, keep_alive, num_ctx, images=encoded)
 
     def unload(self) -> None:
         """Libera a VRAM (keep_alive=0) para o Whisper/exportação."""
