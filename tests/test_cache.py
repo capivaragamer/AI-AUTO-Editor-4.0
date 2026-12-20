@@ -44,6 +44,19 @@ class CacheManagerTests(unittest.TestCase):
         self.assertFalse(stale.exists())
         self.assertEqual(asset.read_bytes(), b"keep")
 
+    def test_preview_audio_and_cache_management_api(self):
+        preview = self.cache.preview_audio("project-1")
+        self.assertTrue(preview.parent.is_dir())
+        thumb = self.cache.thumb("media-1")
+        thumb.write_bytes(b"thumbnail")
+        sizes = self.cache.sizes()
+        self.assertIn("thumbs", sizes)
+        self.assertEqual(sizes["thumbs"], len(b"thumbnail"))
+        freed = self.cache.clear("thumbs")
+        self.assertEqual(freed, len(b"thumbnail"))
+        self.assertFalse(thumb.exists())
+        self.assertEqual(self.cache.sizes()["thumbs"], 0)
+
     def test_rejects_path_traversal_and_empty_keys(self):
         with self.assertRaises(ValueError):
             self.cache.dir("../outside")
