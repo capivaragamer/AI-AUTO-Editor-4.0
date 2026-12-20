@@ -9,3 +9,5 @@ matplotlib>=3.8
 requests>=2.31
 polars>=1.0
 safetensors>=0.4
+scipy>=1.11
+lap>=0.5.12
