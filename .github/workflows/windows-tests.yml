@@ -27,7 +27,11 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-ai.txt
+            requirements-gpu.txt
 
       - name: Instalar FFmpeg
         shell: pwsh
@@ -81,7 +85,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AIAutoEditor-Windows-build-log
-          path: build-windows.log
+          path: |
+            build-windows.log
+            selftest-live.log
           if-no-files-found: ignore
           retention-days: 14
 
