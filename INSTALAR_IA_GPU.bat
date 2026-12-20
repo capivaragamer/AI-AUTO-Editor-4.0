@@ -13,16 +13,23 @@ echo.
 
 set "PY=%~dp0.venv-build\Scripts\python.exe"
 if not exist "%PY%" (
-    where python >nul 2>nul
-    if errorlevel 1 (
-        echo ERRO: Python nao encontrado.
-        pause
-        exit /b 1
+    where py >nul 2>nul
+    if not errorlevel 1 (
+        py -3.12 -m venv "%~dp0.venv-build"
+    ) else (
+        where python >nul 2>nul
+        if errorlevel 1 (
+            echo ERRO: Python 3.12 nao encontrado.
+            pause
+            exit /b 1
+        )
+        python -m venv "%~dp0.venv-build"
     )
-    python -m venv "%~dp0.venv-build"
     if errorlevel 1 goto :erro
 )
 set "PY=%~dp0.venv-build\Scripts\python.exe"
+"%PY%" -c "import sys; assert sys.version_info[:2] == (3,12), 'Este projeto requer Python 3.12'"
+if errorlevel 1 goto :erro
 
 echo [1/4] Atualizando pip...
 "%PY%" -m pip install --upgrade pip wheel
