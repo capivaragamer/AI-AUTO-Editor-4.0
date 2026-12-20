@@ -20,6 +20,7 @@ from ai.ollama import OllamaClient
 from ai.vision import VisionRefiner
 from ai.beats import BEATsBackend
 from analysis.vad import SileroVADBackend
+from analysis.objects import YoloObjectRefiner
 from analysis.moments import AnalysisOptions
 from analysis.pipeline import AnalysisPipeline, AnalysisReport
 from analysis.speech import whisper_installed
@@ -74,6 +75,7 @@ class AppContext:
         self.gate = GpuGate()
         self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
         self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
+        self.yolo = YoloObjectRefiner(gate=self.gate) if self.settings.ai.yolo_enabled else None
         self.tasks = TaskManager(max_workers=3)
         self.history = UsageHistory()
         self.io = ProjectIO(keep_backups=self.settings.autosave.keep_backups)
@@ -199,7 +201,7 @@ class AppContext:
         refiner = ContextRefiner(self.ollama, gate=self.gate) if (with_llm and self.settings.ai.use_ollama) else None
         vision = VisionRefiner(self.ollama_vision, gate=self.gate, thinking_client=self.ollama_thinking) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
         return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner,
-                                paths.models_dir(), vision_refiner=vision, beats_backend=self.beats, vad_backend=self.vad)
+                                paths.models_dir(), vision_refiner=vision, beats_backend=self.beats, vad_backend=self.vad, object_refiner=self.yolo)
 
     def analysis_options(self) -> AnalysisOptions:
         a = self.settings.ai
@@ -361,6 +363,10 @@ class AppContext:
             scene_ok, scene_detail = scene_available()
             out.append(Check("PySceneDetect AdaptiveDetector", scene_ok, scene_detail,
                              "Execute INSTALAR_IA_GPU.bat para instalar PySceneDetect."))
+        if self.settings.ai.yolo_enabled:
+            yolo_ok, yolo_detail = self.yolo.available() if self.yolo is not None else (False, "YOLO desativado.")
+            out.append(Check("YOLO11x + ByteTrack", yolo_ok, yolo_detail,
+                             "Na aba Modelos, baixe YOLO11x e instale as dependências de IA GPU."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
@@ -381,6 +387,9 @@ class AppContext:
         old_vad = getattr(self, "vad", None)
         if old_vad is not None:
             old_vad.unload()
+        old_yolo = getattr(self, "yolo", None)
+        if old_yolo is not None:
+            old_yolo.unload()
         self.profile = build_profile(self.hw, self.settings)
         self.governor.profile = self.profile
         self.autosaver.configure(self.settings.autosave.interval_s, self.settings.autosave.enabled)
@@ -389,6 +398,7 @@ class AppContext:
         self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
         self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
         self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
+        self.yolo = YoloObjectRefiner(gate=self.gate) if self.settings.ai.yolo_enabled else None
 
     # ================================================================== encerramento
     def shutdown(self) -> None:
