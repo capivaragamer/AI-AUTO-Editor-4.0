@@ -17,18 +17,35 @@ from pathlib import Path
 
 
 class Report:
+    """Relatório incremental: sobrevive a travamentos e encerramentos forçados."""
     def __init__(self) -> None:
         self.lines: list[str] = []
         self.failed = 0
         self.skipped = 0
+        configured = os.environ.get("AIAE_SELFTEST_LOG", "").strip()
+        self.path = Path(configured) if configured else None
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text("AI AUTO EDITOR — autoteste iniciado\\n", encoding="utf-8")
+
+    def _persist(self, line: str) -> None:
+        print(line, flush=True)
+        if self.path:
+            with self.path.open("a", encoding="utf-8") as stream:
+                stream.write(line + "\\n")
+                stream.flush()
+
+    def begin(self, name: str) -> None:
+        self._persist(f"[INICIO] {name} — {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
     def add(self, status: str, name: str, detail: str = "") -> None:
-        self.lines.append(f"[{status:5s}] {name}" + (f"\n        {detail}".rstrip() if detail else ""))
+        line = f"[{status:5s}] {name}" + (f"\\n        {detail}".rstrip() if detail else "")
+        self.lines.append(line)
         if status == "FALHA":
             self.failed += 1
         elif status == "PULOU":
             self.skipped += 1
-        print(self.lines[-1], flush=True)
+        self._persist(line)
 
 
 def run(argv: list[str]) -> int:
@@ -185,20 +202,21 @@ def run(argv: list[str]) -> int:
         QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, pos)
         pump(0.05)
         assert tl.ui.selection == {c.id}, f"clique não selecionou o clipe certo: {tl.ui.selection}"
-        before = [x.id for x in p.clips_on("V1")]
+        before = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
         QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, pos)
         for i in range(1, 9):
             QTest.mouseMove(tl, QPoint(pos.x() - 40 * i, pos.y()))
             pump(0.01)
         QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, QPoint(pos.x() - 320, pos.y()))
         pump(0.1)
-        after = [x.id for x in p.clips_on("V1")]
+        after = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
         assert p.validate() == []
-        assert after != before or True
+        assert after != before, "arrastar não alterou a posição/duração de nenhum clipe"
         p.undo()
         pump(0.05)
-        assert [x.id for x in p.clips_on("V1")] == before, "Ctrl+Z não restaurou a ordem"
-        return f"selecionar, arrastar e desfazer funcionam (ordem {'mudou' if after != before else 'igual'} ao soltar)"
+        restored = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
+        assert restored == before, "Desfazer não restaurou posições e durações originais"
+        return "selecionar, arrastar, alterar posição e desfazer funcionam"
     step("Timeline: clique, arraste e desfazer com mouse real (QTest)", mouse, True)
 
     def keys():
@@ -254,6 +272,7 @@ def run(argv: list[str]) -> int:
         info = sv.run("Exportar (autoteste)", ctx.export_job(out, es), lambda r: holder.update(res=r), lambda m: holder.update(err=m), group="export")
         wait_idle(300)
         assert "err" not in holder, holder.get("err")
+        assert "res" in holder, f"tarefa de exportação terminou sem callback de resultado; tarefa={info.state}, erro={info.error!r}"
         res = holder["res"]
         assert res.validation.ok, res.validation.problems
         return f"{res.path.name}: {res.size // 1024} KB, {res.duration:.1f}s, {res.encoder}{' (GPU)' if res.gpu else ''}; {res.warnings[:2]}"
@@ -261,11 +280,20 @@ def run(argv: list[str]) -> int:
 
     # ---------------------------------------------------------------- encerrar
     def close():
-        class CE:
-            def accept(self): pass
-            def ignore(self): pass
-        win.closeEvent(CE())
-        return "ok"
+        # Não chamar closeEvent diretamente: ele pode abrir QMessageBox modal
+        # para confirmar tarefas pendentes, bloqueando o CI sem usuário.
+        ctx.tasks.cancel_all()
+        deadline = time.time() + 5.0
+        while ctx.tasks.active() and time.time() < deadline:
+            pump(0.05)
+        try:
+            win.preview.shutdown()
+        finally:
+            win.hide()
+            win.deleteLater()
+            ctx.shutdown()
+            pump(0.1)
+        return "janela, preview e contexto encerrados sem diálogo modal"
     step("Encerrar com segurança", close)
     return _finish(rep, home)
 
