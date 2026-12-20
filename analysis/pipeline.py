@@ -72,7 +72,7 @@ class _Mux:
 
 class AnalysisPipeline:
     def __init__(self, cache: CacheManager, profile: Profile, ai_cfg, governor: Governor | None = None, gate=None,
-                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None, beats_backend=None, vad_backend=None) -> None:
+                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None, beats_backend=None, vad_backend=None, object_refiner=None) -> None:
         self.cache, self.profile, self.ai, self.governor, self.gate = cache, profile, ai_cfg, governor, gate
         self._backend = speech_backend
         self.refiner = refiner
@@ -80,6 +80,7 @@ class AnalysisPipeline:
         self.vision_refiner = vision_refiner
         self.beats_backend = beats_backend
         self.vad_backend = vad_backend
+        self.object_refiner = object_refiner
 
     # ---------------------------------------------------------------- cache
     def _meta_ok(self, meta: dict, media: MediaRef) -> bool:
@@ -155,7 +156,7 @@ class AnalysisPipeline:
         cached: dict[str, bool] = {}
         want_visual = media.kind == "video" and media.has_video
         want_audio = media.has_audio
-        mux = _Mux({"audio": 0.10, "visual": 0.42 if want_visual else 0.0, "speech": 0.33 if want_audio else 0.0, "fuse": 0.10, "llm": 0.03, "vision": 0.02}, progress)
+        mux = _Mux({"audio": 0.10, "visual": 0.42 if want_visual else 0.0, "speech": 0.33 if want_audio else 0.0, "fuse": 0.08, "objects": 0.02, "llm": 0.03, "vision": 0.02}, progress)
         pace = (lambda: self.governor.pace(token)) if self.governor else (lambda: None)
 
         a, v = self._load_features(media) if use_cache else (None, None)
@@ -251,8 +252,23 @@ class AnalysisPipeline:
             warnings += res.warnings
             timings["fusion"] = time.time() - t0
             mux.set("fuse", 1.0)
+            object_info: dict = {}
+            if want_visual and self.object_refiner is not None:
+                mux.set("objects", 0.02, "Rastreando aviões e veículos com YOLO11x + ByteTrack…")
+                try:
+                    ost = self.object_refiner.refine(media, res.moments, self.cache, token,
+                                                     lambda f: mux.set("objects", f, "YOLO11x + ByteTrack: rastreando objetos…"))
+                    object_info = {"asked": ost.asked, "tracked": ost.tracked, "failed": ost.failed,
+                                   "skipped": ost.skipped_reason}
+                    if ost.skipped_reason:
+                        warnings.append(f"Rastreamento YOLO não aplicado: {ost.skipped_reason}")
+                except Cancelled:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(f"YOLO11x falhou ({exc}); mantive a análise visual original.")
+            mux.set("objects", 1.0)
             # ---- contexto (IA local)
-            llm_info: dict = {}
+            llm_info: dict = {"objects": object_info} if object_info else {}
             if use_llm and self.refiner is not None and self.ai.use_ollama:
                 mux.set("llm", 0.05, "Entendendo o contexto com a IA local…")
                 try:
