@@ -159,9 +159,10 @@ class SettingsPage(QWidget):
         self.spin(h, "Sensibilidade da ação", a, "action_sensitivity", 0, 100, 5, suffix=" /100")
         self.combo(h, "Foco", a, "focus", [("balanced", "Equilibrado"), ("action", "Mais ação"), ("speech", "Mais falas"), ("humor", "Mais humor")])
         self.check(h, "Usar BEATs para separar música, fala, tiros e explosões (opcional)", a, "beats_enabled")
+        self.check(h, "Usar Silero VAD para detectar fala (opcional)", a, "silero_vad_enabled")
         self.check(h, "Analisar sozinho ao importar um vídeo", a, "auto_analyze")
         self.check(h, "Gerar a montagem sozinho quando a análise terminar (timeline vazia)", self.cfg.montage, "auto_generate")
-        h.addRow("", label("BEATs exige as dependências de IA GPU e o modelo baixado na aba Modelos. Sem ele, a análise tradicional continua funcionando.", "dim", wrap=True))
+        h.addRow("", label("BEATs exige o modelo baixado na aba Modelos. Silero VAD e BEATs usam as dependências instaladas por INSTALAR_IA_GPU.bat. Sem eles, a análise tradicional continua funcionando.", "dim", wrap=True))
         h.addRow("", label("Mudar a sensibilidade refaz só a fusão dos sinais (a análise guardada é reaproveitada).", "dim", wrap=True))
 
     def _audio(self, v) -> None:
