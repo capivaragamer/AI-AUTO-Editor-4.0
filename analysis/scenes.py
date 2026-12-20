@@ -25,6 +25,9 @@ def detect_scene_cuts(path: str | Path, adaptive_threshold: float = 3.0,
     manager = SceneManager()
     manager.add_detector(AdaptiveDetector(adaptive_threshold=adaptive_threshold,
                                           min_scene_len=max(1, int(min_scene_len))))
-    manager.detect_scenes(video=video, show_progress=False, frame_skip=max(0, int(frame_skip)))
-    scenes = manager.get_scene_list(start_in_scene=True)
-    return [float(scene[0].get_seconds()) for scene in scenes[1:]]
+    try:
+        manager.detect_scenes(video=video, show_progress=False, frame_skip=max(0, int(frame_skip)))
+        scenes = manager.get_scene_list(start_in_scene=True)
+        return [float(scene[0].get_seconds()) for scene in scenes[1:]]
+    finally:
+        video.release()
