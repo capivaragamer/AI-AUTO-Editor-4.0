@@ -7,7 +7,8 @@ ROOT = Path(SPECPATH).resolve().parent
 datas, binaries, hidden = [(str(ROOT / "resources"), "resources")], [], []
 for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml",
             "torch", "torchaudio", "torchvision", "silero_vad", "ultralytics", "scenedetect", "scipy",
-            "lap", "ultralytics_thop", "matplotlib", "pandas", "seaborn", "cpuinfo",\n            "yaml", "requests", "tqdm", "polars", "safetensors"):
+            "lap", "ultralytics_thop", "matplotlib", "pandas", "seaborn", "cpuinfo",
+            "yaml", "requests", "tqdm", "polars", "safetensors"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hidden += h
