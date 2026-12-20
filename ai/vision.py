@@ -34,6 +34,8 @@ class VisionStats:
     changed: int = 0
     failed: int = 0
     skipped_reason: str = ""
+    thinking_asked: int = 0
+    thinking_used: int = 0
 
 
 def _prompt(moment: Moment, times: list[float]) -> str:
@@ -58,12 +60,15 @@ def _prompt(moment: Moment, times: list[float]) -> str:
 
 
 class VisionRefiner:
-    def __init__(self, client: OllamaClient, gate=None, max_moments: int = 10) -> None:
+    def __init__(self, client: OllamaClient, gate=None, max_moments: int = 10, thinking_client: OllamaClient | None = None) -> None:
         self.client = client
+        self.thinking_client = thinking_client
         self.gate = gate
         self.max_moments = max(1, int(max_moments))
         if gate is not None:
             gate.register_unloader("ollama_vision", client.unload)
+            if thinking_client is not None:
+                gate.register_unloader("ollama_thinking", thinking_client.unload)
 
     @staticmethod
     def _frames(media: MediaRef, moment: Moment, work: Path) -> tuple[list[Path], list[float]]:
@@ -100,6 +105,7 @@ class VisionRefiner:
             stats.skipped_reason = "Nenhum momento ambíguo para revisão visual."
             return stats
 
+        thinking_ready = bool(self.thinking_client and self.thinking_client.available() and self.thinking_client.has_model())
         gate_ctx = self.gate.use("ollama_vision") if self.gate else None
         if gate_ctx:
             gate_ctx.__enter__()
@@ -119,6 +125,33 @@ class VisionRefiner:
                     if not isinstance(item, dict) or str(item.get("id", "")) != moment.id:
                         stats.failed += 1
                         continue
+                    # O Thinking só entra quando o Instruct não resolveu com confiança:
+                    # mantém custo/VRAM baixos e evita carregar dois modelos simultaneamente.
+                    try:
+                        first_conf = max(0.0, min(1.0, float(item.get("confianca", 0.0))))
+                    except (TypeError, ValueError):
+                        first_conf = 0.0
+                    if thinking_ready and (first_conf < 0.68 or not str(item.get("evidencia", "")).strip()):
+                        stats.thinking_asked += 1
+                        thinking_ctx = self.gate.use("ollama_thinking") if self.gate else None
+                        if thinking_ctx:
+                            thinking_ctx.__enter__()
+                        try:
+                            second = self.thinking_client.generate_json_with_images(
+                                _prompt(moment, times) + " Esta é uma segunda análise de raciocínio: seja conservador e explique a evidência temporal.",
+                                frames, SYSTEM, keep_alive="90s", num_ctx=4096)
+                            second_item = (second or {}).get("item", second or {})
+                            if isinstance(second_item, dict) and str(second_item.get("id", "")) == moment.id:
+                                try:
+                                    second_conf = max(0.0, min(1.0, float(second_item.get("confianca", 0.0))))
+                                except (TypeError, ValueError):
+                                    second_conf = 0.0
+                                if second_conf >= first_conf:
+                                    item = second_item
+                                    stats.thinking_used += 1
+                        finally:
+                            if thinking_ctx:
+                                thinking_ctx.__exit__(None, None, None)
                     changed = False
                     category = str(item.get("categoria", "")).strip().lower()
                     if category in CATEGORY_LABELS and category != moment.category:
