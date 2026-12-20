@@ -84,10 +84,11 @@ class HwTests(Base):
             def installed_models(self):
                 return [{"name": VISION_MODELS[0][1]}]
         entries = catalog(self.rtx3070(), 6.5, FakeOllama())
-        vision = [m for m in entries if m.kind == "vision"]
+        vision = [m for m in entries if m.kind in ("vision", "thinking")]
         self.assertEqual(len(vision), 2)
         self.assertTrue(vision[0].installed)
         self.assertFalse(vision[1].installed)
+        self.assertEqual(vision[1].kind, "thinking")
         self.assertEqual(vision[0].compat, "pesado")
         self.assertIn("projetor visual", vision[0].note)
 
