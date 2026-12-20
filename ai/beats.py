@@ -93,7 +93,7 @@ def label_indices(labels: list[str]) -> dict[str, list[int]]:
 
 class BEATsBackend:
     def __init__(self, path: str | Path | None = None, gate=None, device: str = "auto",
-                 window_s: float = 2.0, hop_s: float = 0.5, batch_size: int = 12) -> None:
+                 window_s: float = 2.0, hop_s: float = 1.0, batch_size: int = 12) -> None:
         self.path = Path(path) if path else checkpoint_path()
         self.gate = gate
         self.device_preference = device
