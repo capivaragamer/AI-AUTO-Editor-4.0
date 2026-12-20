@@ -11,7 +11,8 @@ on:
 
 concurrency:
   group: windows-tests-v2-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  # Não cancelar um build longo quando outro evento da mesma branch chegar.
+  cancel-in-progress: false
 
 jobs:
   unit-tests:
@@ -49,7 +50,7 @@ jobs:
   packaged-app-smoke:
     needs: unit-tests
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
@@ -63,7 +64,25 @@ jobs:
 
       - name: Gerar executável e testar Qt real + pacote
         shell: pwsh
-        run: .\installer\build_exe.ps1 -SkipTests -NoInstaller -SkipGpuDeps
+        run: |
+          $log = Join-Path $env:GITHUB_WORKSPACE "build-windows.log"
+          Start-Transcript -Path $log -Force
+          try {
+            & .\installer\build_exe.ps1 -SkipTests -NoInstaller -SkipGpuDeps
+            if ($LASTEXITCODE -ne 0) { throw "O script de build retornou código $LASTEXITCODE." }
+          }
+          finally {
+            Stop-Transcript
+          }
+
+      - name: Publicar log de diagnóstico do build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIAutoEditor-Windows-build-log
+          path: build-windows.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Publicar pacote portátil para inspeção
         uses: actions/upload-artifact@v4
