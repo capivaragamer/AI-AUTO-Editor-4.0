@@ -83,8 +83,9 @@ def filter_flag() -> str:
 
 class Exporter:
     def __init__(self, project: Project, cache: CacheManager, cfg: Settings, hw: HardwareInfo, profile: Profile,
-                 pcm: PcmCache, history: UsageHistory | None = None) -> None:
+                 pcm: PcmCache, history: UsageHistory | None = None, gate=None) -> None:
         self.p, self.cache, self.cfg, self.hw, self.profile, self.pcm, self.history = project, cache, cfg, hw, profile, pcm, history
+        self.gate = gate
 
     # ------------------------------------------------------------------ preparação
     def preflight(self, out_path: Path, es: EncodeSettings) -> list[str]:
@@ -214,6 +215,9 @@ class Exporter:
         part_out = out_path.with_name(out_path.stem + ".part" + out_path.suffix)
         repair_out = out_path.with_name(out_path.stem + ".repair" + out_path.suffix)
         mix_rep: MixReport | None = None
+        gate_ctx = self.gate.use("nvenc") if self.gate else None
+        if gate_ctx:
+            gate_ctx.__enter__()
         try:
             # ---------------- áudio
             clips = audible_clips(p)
@@ -336,3 +340,5 @@ class Exporter:
             part_out.unlink(missing_ok=True)
             repair_out.unlink(missing_ok=True)
             shutil.rmtree(work, ignore_errors=True)
+            if gate_ctx:
+                gate_ctx.__exit__(None, None, None)
