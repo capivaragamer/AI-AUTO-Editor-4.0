@@ -45,6 +45,33 @@ def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
                     * (1 - ramp(flat_rel, 0.05, 0.2)) * (1 - explosion))
     speech = clip01(_smooth(speech, 3))
     action = clip01(np.maximum.reduce([explosion, gun, impact, 0.8 * surprise * ramp(g["crest"], 9, 16) * (1 - voiced)]))
+
+    # Segunda opinião acústica BEATs (AudioSet): reduz falso positivo de música/fala
+    # e reforça tiros/explosões quando o classificador reconhece a classe sonora.
+    beats_music = g.get("beats_music")
+    beats_speech = g.get("beats_speech")
+    beats_gun = g.get("beats_gun")
+    beats_explosion = g.get("beats_explosion")
+    beats_impact = g.get("beats_impact")
+    beats_laugh = g.get("beats_laugh")
+    if beats_music is not None:
+        beats_music = clip01(beats_music)
+        beats_speech = clip01(beats_speech) if beats_speech is not None else np.zeros_like(action)
+        beats_gun = clip01(beats_gun) if beats_gun is not None else np.zeros_like(action)
+        beats_explosion = clip01(beats_explosion) if beats_explosion is not None else np.zeros_like(action)
+        beats_impact = clip01(beats_impact) if beats_impact is not None else np.zeros_like(action)
+        beats_laugh = clip01(beats_laugh) if beats_laugh is not None else np.zeros_like(action)
+        gun = clip01(np.maximum(gun, 0.95 * beats_gun))
+        explosion = clip01(np.maximum(explosion, 0.95 * beats_explosion))
+        impact = clip01(np.maximum(impact, 0.85 * beats_impact))
+        laugh = clip01(np.maximum(laugh, 0.9 * beats_laugh))
+        speech = clip01(np.maximum(speech, 0.9 * beats_speech))
+        strong_event = np.maximum.reduce([gun, explosion, impact])
+        non_action = np.maximum(ramp(beats_music, 0.45, 0.75), ramp(beats_speech, 0.5, 0.78))
+        suppress = non_action * (1.0 - ramp(strong_event, 0.25, 0.65))
+        action = clip01(action * (1.0 - 0.85 * suppress))
+        action = clip01(np.maximum.reduce([action, gun, explosion, impact]))
+
     return {"explosion": explosion, "gun": gun, "impact": impact, "surprise": surprise, "scream": scream,
             "laugh": laugh, "speech": speech, "action": action, "lift": lift}
 
