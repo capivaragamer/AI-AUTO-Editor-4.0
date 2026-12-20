@@ -14,7 +14,7 @@ from hardware.detect import HardwareInfo
 @dataclass
 class ModelEntry:
     key: str
-    kind: str                  # whisper | ollama | vision
+    kind: str                  # whisper | ollama | vision | thinking
     title: str
     purpose: str
     size_gb: float
@@ -40,8 +40,8 @@ OLLAMA_MODELS = [
 # GGUF multimodais oficiais Qwen. O modelo e o projetor visual são baixados pelo Ollama.
 # Estimativa de VRAM inclui pesos + margem mínima para contexto; use somente sob demanda.
 VISION_MODELS = [
-    ("hf.co/Qwen/Qwen3-VL-8B-Instruct-GGUF:Q4_K_M", "Qwen3-VL 8B Instruct — revisão visual de quadros", 6.2, 7.2, "Sob demanda · 3 quadros/trecho"),
-    ("hf.co/Qwen/Qwen3-VL-8B-Thinking-GGUF:Q4_K_M", "Qwen3-VL 8B Thinking — segunda opinião em casos difíceis", 6.2, 7.2, "Sob demanda · raciocínio"),
+    ("vision", "hf.co/Qwen/Qwen3-VL-8B-Instruct-GGUF:Q4_K_M", "Qwen3-VL 8B Instruct — revisão visual de quadros", 6.2, 7.2, "Sob demanda · 3 quadros/trecho"),
+    ("thinking", "hf.co/Qwen/Qwen3-VL-8B-Thinking-GGUF:Q4_K_M", "Qwen3-VL 8B Thinking — segunda opinião em casos difíceis", 6.2, 7.2, "Sob demanda · raciocínio"),
 ]
 
 
@@ -73,9 +73,9 @@ def catalog(hw: HardwareInfo, vram_budget_gb: float, ollama: OllamaClient | None
         elif vram > vram_budget_gb:
             e.compat, e.note = "pesado", f"Precisa de ~{vram:.1f} GB de VRAM; limite configurado {vram_budget_gb:.1f} GB."
         out.append(e)
-    for key, purpose, size, vram, speed in VISION_MODELS:
+    for kind, key, purpose, size, vram, speed in VISION_MODELS:
         installed = key in have
-        e = ModelEntry(key, "vision", key.split("/")[-1], purpose, size, vram, speed, installed)
+        e = ModelEntry(key, kind, key.split("/")[-1], purpose, size, vram, speed, installed)
         e.note = ("Pesado para o limite atual. O Q4_K_M ocupa cerca de 5,03 GB e o projetor visual cerca de 1,16 GB; "
                   "o contexto também usa VRAM. O Ollama pode descarregar parte das camadas para a RAM. "
                   "O aplicativo só chama este modelo na segunda passada e descarrega o outro modelo antes.")
