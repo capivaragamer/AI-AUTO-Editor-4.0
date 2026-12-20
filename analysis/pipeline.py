@@ -229,6 +229,7 @@ class AnalysisPipeline:
                         v.cuts = np.unique(np.concatenate([np.asarray(v.cuts, dtype=np.float32),
                                                            np.asarray(cuts, dtype=np.float32)]))
                     v.arrays["scene_detector_applied"] = np.asarray([1], dtype=np.uint8)
+                    feature_dirty["v"] = True
                 except Exception as exc:  # noqa: BLE001
                     warnings.append(f"PySceneDetect não aplicado ({exc}); mantive os cortes visuais tradicionais.")
             mux.set("visual", 1.0)
