@@ -238,6 +238,7 @@ class AnalysisPipeline:
                     vst = self.vision_refiner.refine(media, res.moments, self.cache, token,
                                                      lambda f: mux.set("vision", f, "Revisando quadros com Qwen3-VL…"))
                     llm_info["vision"] = {"asked": vst.asked, "changed": vst.changed, "failed": vst.failed,
+                                          "thinking_asked": vst.thinking_asked, "thinking_used": vst.thinking_used,
                                           "skipped": vst.skipped_reason}
                     if vst.skipped_reason:
                         warnings.append(f"Revisão visual não aplicada: {vst.skipped_reason}")
