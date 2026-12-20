@@ -66,9 +66,10 @@ def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
         impact = clip01(np.maximum(impact, 0.85 * beats_impact))
         laugh = clip01(np.maximum(laugh, 0.9 * beats_laugh))
         speech = clip01(np.maximum(speech, 0.9 * beats_speech))
-        strong_event = np.maximum.reduce([gun, explosion, impact])
+        strong_event = np.maximum.reduce([gun, explosion, beats_impact])
         non_action = np.maximum(ramp(beats_music, 0.45, 0.75), ramp(beats_speech, 0.5, 0.78))
         suppress = non_action * (1.0 - ramp(strong_event, 0.25, 0.65))
+        impact = clip01(impact * (1.0 - 0.85 * suppress))
         action = clip01(action * (1.0 - 0.85 * suppress))
         action = clip01(np.maximum.reduce([action, gun, explosion, impact]))
 
