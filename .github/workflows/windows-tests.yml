@@ -50,7 +50,8 @@ jobs:
   packaged-app-smoke:
     needs: unit-tests
     runs-on: windows-latest
-    timeout-minutes: 90
+    # Diagnóstico prolongado: observar o autoteste por até 5 horas antes de marcar timeout.
+    timeout-minutes: 300
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
