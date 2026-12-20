@@ -261,6 +261,35 @@ class AnalysisTests(Base):
         self.assertGreaterEqual(len(low), 3)                                          # momentos fracos NÃO são escondidos
         self.assertTrue(any(mo.score > 70 for mo in rep.moments))
 
+    def test_beats_results_are_cached_and_not_recomputed(self):
+        from math import ceil
+        video = self.tmp / "beats_cache.mp4"
+        synth.make_event_video(video, duration=8, fps=15, events=[synth.Event("explosion", 4, 1.0)])
+        media = probe_media(video)
+        cache = CacheManager(self.tmp / "beats_cache_store")
+        cfg = Settings()
+        cfg.ai.use_ollama = False
+        cfg.ai.whisper_enabled = False
+        hw = HardwareInfo(threads=4, ram_total_gb=8)
+        profile = build_profile(hw, cfg)
+        class FakeBEATs:
+            calls = 0
+            def available(self): return True, "disponível"
+            def classify(self, wav_path, duration, token=None, progress=None):
+                self.calls += 1
+                if progress: progress(1.0)
+                n = max(1, ceil(duration / sa.BIN))
+                return {f"beats_{key}": np.zeros(n, dtype=np.float32)
+                        for key in ("gun", "explosion", "speech", "music", "laugh", "impact", "vehicle")}
+        fake = FakeBEATs()
+        pipeline = AnalysisPipeline(cache, profile, cfg.ai, beats_backend=fake)
+        first = pipeline.run(media, use_cache=True)
+        self.assertEqual(fake.calls, 1)
+        self.assertTrue(any(k.startswith("beats_") for k in pipeline._load_features(media)[0].arrays))
+        second = pipeline.run(media, use_cache=True)
+        self.assertTrue(second.cached.get("features"))
+        self.assertEqual(fake.calls, 1)
+
     def test_video_without_audio_still_analyzed(self):
         silent = self.tmp / "mudo.mp4"
         synth.make_event_video(silent, duration=30, events=[synth.Event("explosion", 12, 2.0)], audio=False)
