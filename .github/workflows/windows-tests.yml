@@ -65,7 +65,11 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-ai.txt
+            requirements-gpu.txt
 
       - name: Gerar executável e testar Qt real + pacote
         shell: pwsh
