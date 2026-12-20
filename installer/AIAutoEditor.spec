@@ -8,7 +8,11 @@ datas, binaries, hidden = [(str(ROOT / "resources"), "resources")], [], []
 for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml",
             "torch", "torchaudio", "torchvision", "silero_vad", "ultralytics", "scenedetect", "scipy",
             "lap", "ultralytics_thop", "matplotlib", "pandas", "seaborn", "cpuinfo",
-            "yaml", "requests", "tqdm", "polars", "safetensors"):
+            "yaml", "requests", "tqdm", "polars", "safetensors",
+            # Dependências CUDA instaladas como pacotes separados pelo PyTorch/cuDNN.
+            "nvidia.cublas", "nvidia.cuda_cupti", "nvidia.cuda_nvrtc", "nvidia.cuda_runtime",
+            "nvidia.cudnn", "nvidia.cufft", "nvidia.curand", "nvidia.cusolver",
+            "nvidia.cusparse", "nvidia.cusparselt", "nvidia.nvjitlink", "nvidia.nvtx"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hidden += h
