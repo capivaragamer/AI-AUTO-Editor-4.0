@@ -187,18 +187,21 @@ def run(argv: list[str]) -> int:
         assert tl.ui.selection == {c.id}, f"clique não selecionou o clipe certo: {tl.ui.selection}"
         before = [x.id for x in p.clips_on("V1")]
         QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, pos)
+        target = QPoint(int(tl.view.time_to_x(0.4)), pos.y())
         for i in range(1, 9):
-            QTest.mouseMove(tl, QPoint(pos.x() - 40 * i, pos.y()))
+            QTest.mouseMove(tl, QPoint(
+                round(pos.x() + (target.x() - pos.x()) * i / 8), pos.y()
+            ))
             pump(0.01)
-        QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, QPoint(pos.x() - 320, pos.y()))
+        QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, target)
         pump(0.1)
         after = [x.id for x in p.clips_on("V1")]
         assert p.validate() == []
-        assert after != before or True
+        assert after != before, "o arraste não alterou a ordem dos clipes; o teste não pode aprovar um arraste que não aconteceu"
         p.undo()
         pump(0.05)
         assert [x.id for x in p.clips_on("V1")] == before, "Ctrl+Z não restaurou a ordem"
-        return f"selecionar, arrastar e desfazer funcionam (ordem {'mudou' if after != before else 'igual'} ao soltar)"
+        return "selecionar, arrastar, reordenar e desfazer funcionam"
     step("Timeline: clique, arraste e desfazer com mouse real (QTest)", mouse, True)
 
     def keys():
@@ -277,7 +280,14 @@ def _finish(rep: Report, home: Path) -> int:
     out.write_text(text, encoding="utf-8")
     try:
         from app import paths
-        dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        # O autoteste usa AIAE_HOME temporário para não tocar nos projetos reais.
+        # O relatório também é copiado para a pasta persistente normal do usuário.
+        override = os.environ.pop("AIAE_HOME", None)
+        try:
+            dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        finally:
+            if override is not None:
+                os.environ["AIAE_HOME"] = override
         dest.write_text(text, encoding="utf-8")
         print(f"\nRelatório gravado em:\n  {out}\n  {dest}")
     except Exception:
