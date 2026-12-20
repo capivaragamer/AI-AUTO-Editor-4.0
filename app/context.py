@@ -333,6 +333,11 @@ class AppContext:
         up = self.ollama.available()
         out.append(Check("Ollama (IA de contexto)", up, f"rodando · modelo {self.settings.ai.ollama_model} {'instalado' if self.ollama.has_model() else 'NÃO instalado'}" if up else "não está rodando (opcional)",
                          "Instale o Ollama e rode: ollama pull qwen2.5:7b"))
+        if self.settings.ai.ollama_vision_model:
+            vision_ok = up and self.ollama.has_model(self.settings.ai.ollama_vision_model)
+            out.append(Check("Qwen3-VL (revisão visual)", vision_ok,
+                             "modelo visual instalado" if vision_ok else f"modelo visual não instalado: {self.settings.ai.ollama_vision_model}",
+                             f"Na aba Modelos, baixe {self.settings.ai.ollama_vision_model}."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
