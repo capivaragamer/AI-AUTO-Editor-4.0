@@ -19,7 +19,7 @@ from analysis import signals_audio as sa, signals_visual as sv
 from analysis.events import audio_events, speech_intervals
 from analysis.moments import AnalysisOptions, PANEL_GROUPS
 from analysis.pipeline import AnalysisPipeline
-from analysis.speech import FasterWhisperBackend, SpeechSegment, Word, is_hallucination, text_cues
+from analysis.speech import FasterWhisperBackend, SpeechResult, SpeechSegment, Word, is_hallucination, text_cues
 from app.settings import Settings
 from app.tasks import CancelToken, Cancelled
 from cache.manager import CacheManager
@@ -95,7 +95,7 @@ class AnalysisTests(Base):
     def test_audio_events_keep_array_lengths_for_very_short_clips(self):
         # np.convolve(mode="same") devolvia 5 valores para entradas menores que o kernel.
         # Isso desalinhava as curvas e podia quebrar a fusão de momentos em vídeos curtos.
-        keys = ("db_max", "calm_db", "flat", "low_db", "low_jump", "loud", "onset_rate",
+        keys = ("db_max", "calm_db", "flat", "low_db", "mid_db", "low_jump", "loud", "onset_rate",
                 "crest", "period", "centroid", "mod_syl", "voice")
         for n in (1, 2, 3, 4, 5):
             arrays = {key: np.full(n, 0.0, dtype=np.float32) for key in keys}
