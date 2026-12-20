@@ -87,7 +87,14 @@ def _labels_in_checkpoint(labels) -> list[str]:
 def label_indices(labels: list[str]) -> dict[str, list[int]]:
     out: dict[str, list[int]] = {}
     for kind, tokens in CLASS_TOKENS.items():
-        out[kind] = [i for i, label in enumerate(labels) if any(t in label.casefold() for t in tokens)]
+        indices = []
+        for i, raw_label in enumerate(labels):
+            label = raw_label.casefold()
+            if kind == "impact" and any(x in label for x in ("cymbal", "drum", "percussion", "music")):
+                continue
+            if any(t in label for t in tokens):
+                indices.append(i)
+        out[kind] = indices
     return out
 
 
