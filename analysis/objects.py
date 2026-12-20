@@ -107,8 +107,8 @@ class YoloObjectRefiner:
         if not ok:
             stats.skipped_reason = reason
             return stats
-        candidates = [m for m in moments if 22 <= m.score <= 85 and m.user_status != "discarded"]
-        candidates.sort(key=lambda m: abs(m.score - 52))
+        candidates = [m for m in moments if m.score >= 22 and m.user_status != "discarded"]
+        candidates.sort(key=lambda m: abs(m.score - 52) if m.score <= 85 else 40 + (m.score - 85))
         candidates = candidates[:self.max_moments]
         if not candidates:
             stats.skipped_reason = "Nenhum momento ambíguo para rastreamento de objetos."
