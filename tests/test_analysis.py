@@ -15,6 +15,7 @@ from tests import synth
 from ai.context import ContextRefiner
 from ai.vision import VisionRefiner
 from ai.beats import label_indices
+from analysis.vad import SileroVADBackend
 from ai.ollama import OllamaClient, extract_json
 from analysis import signals_audio as sa, signals_visual as sv
 from analysis.events import audio_events, speech_intervals
@@ -92,6 +93,16 @@ class AnalysisTests(Base):
         self.assertGreater(peak("scream", self.events[-1]), 0.7)
         self.assertGreater(peak("laugh", self.events[3]), 0.4)
 
+
+    def test_silero_vad_merges_overlapping_speech_segments(self):
+        segments = SileroVADBackend.to_segments([
+            {"start": 1.0, "end": 2.0}, {"start": 2.08, "end": 3.0},
+            {"start": 5.0, "end": 5.05}, {"start": 8.0, "end": 9.0}
+        ], 8.5)
+        self.assertEqual(len(segments), 2)
+        self.assertAlmostEqual(segments[0].start, 1.0)
+        self.assertAlmostEqual(segments[0].end, 3.0)
+        self.assertAlmostEqual(segments[1].end, 8.5)
 
     def test_beats_label_mapping_finds_gameplay_audio_classes(self):
         labels = ["Gunshot, gunfire", "Explosion", "Speech", "Music", "Laughter",
@@ -281,14 +292,23 @@ class AnalysisTests(Base):
                 n = max(1, ceil(duration / sa.BIN))
                 return {f"beats_{key}": np.zeros(n, dtype=np.float32)
                         for key in ("gun", "explosion", "speech", "music", "laugh", "impact", "vehicle")}
-        fake = FakeBEATs()
-        pipeline = AnalysisPipeline(cache, profile, cfg.ai, beats_backend=fake)
+        class FakeVAD:
+            calls = 0
+            def available(self): return True, "disponível"
+            def detect(self, wav_path, duration, token=None):
+                self.calls += 1
+                return [SpeechSegment(1.0, 2.0, "", [], 0.0, 0.0)]
+        fake, fake_vad = FakeBEATs(), FakeVAD()
+        pipeline = AnalysisPipeline(cache, profile, cfg.ai, beats_backend=fake, vad_backend=fake_vad)
         first = pipeline.run(media, use_cache=True)
         self.assertEqual(fake.calls, 1)
+        self.assertEqual(fake_vad.calls, 1)
+        self.assertEqual(first.speech.source, "silero-vad")
         self.assertTrue(any(k.startswith("beats_") for k in pipeline._load_features(media)[0].arrays))
         second = pipeline.run(media, use_cache=True)
         self.assertTrue(second.cached.get("features"))
         self.assertEqual(fake.calls, 1)
+        self.assertEqual(fake_vad.calls, 1)
 
     def test_video_without_audio_still_analyzed(self):
         silent = self.tmp / "mudo.mp4"
