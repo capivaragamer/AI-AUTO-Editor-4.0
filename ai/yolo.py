@@ -28,7 +28,7 @@ def download_checkpoint(progress: Callable[[float, str], None] | None = None) ->
     if progress:
         progress(0.02, "Baixando pesos oficiais YOLO11x…")
     model = YOLO("yolo11x.pt")  # Ultralytics baixa o asset oficial se ainda não existir.
-    source = Path(getattr(model, "ckpt_path", "yolo11x.pt"))
+    source = Path(getattr(model, "ckpt_path", None) or "yolo11x.pt")
     if not source.is_file():
         source = Path("yolo11x.pt")
     if not source.is_file():
