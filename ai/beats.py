@@ -132,7 +132,15 @@ class BEATsBackend:
             device = torch.device("cpu")
         else:
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        model.to(device)
+        try:
+            model.to(device)
+        except RuntimeError as exc:
+            if device.type != "cuda" or "memory" not in str(exc).casefold():
+                raise
+            log.warning("VRAM insuficiente para BEATs; usando CPU nesta análise: %s", exc)
+            torch.cuda.empty_cache()
+            device = torch.device("cpu")
+            model.to(device)
         self._labels = _labels_in_checkpoint(checkpoint["label_dict"])
         self._indices = label_indices(self._labels)
         self._torch, self._model, self._device = torch, model, device
