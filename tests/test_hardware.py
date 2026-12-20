@@ -3,6 +3,7 @@ import unittest
 from tests.helpers import Base
 from ai.catalog import VISION_MODELS, catalog
 from app.settings import Settings
+from app.context import AppContext
 from hardware.detect import GpuInfo, HardwareInfo, detect_hardware, probe_encoder
 from hardware.gpu_gate import GpuGate
 from hardware.monitor import SystemMonitor, Telemetry
@@ -100,6 +101,23 @@ class HwTests(Base):
         self.assertEqual(yolo.key, "yolo11x")
         self.assertEqual(yolo.vram_gb, 2.2)
         self.assertFalse(yolo.installed)
+
+    def test_app_registers_ollama_unloaders_before_first_analysis(self):
+        class FakeClient:
+            def __init__(self, name, events):
+                self.name, self.events = name, events
+            def unload(self):
+                self.events.append(self.name)
+        events = []
+        ctx = AppContext.__new__(AppContext)
+        ctx.gate = GpuGate()
+        ctx.ollama = FakeClient("contexto", events)
+        ctx.ollama_vision = FakeClient("visao", events)
+        ctx.ollama_thinking = FakeClient("thinking", events)
+        ctx._register_ollama_unloaders()
+        with ctx.gate.use("nvenc"):
+            self.assertEqual(ctx.gate.owner, "nvenc")
+        self.assertCountEqual(events, ["contexto", "visao", "thinking"])
 
     def test_gpu_gate_unloads_other_owner(self):
         g, log = GpuGate(), []
