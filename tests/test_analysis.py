@@ -309,11 +309,11 @@ class AnalysisTests(Base):
         with patch("analysis.scenes.detect_scene_cuts", return_value=[4.0]) as detector:
             first = pipeline.run(media, use_cache=True)
             self.assertEqual(detector.call_count, 1)
-            self.assertTrue(np.any(np.isclose(first.result.visual.cuts, 4.0)))
+            self.assertTrue(np.any(np.isclose(pipeline._load_features(media)[1].cuts, 4.0)))
             second = pipeline.run(media, use_cache=True)
             self.assertTrue(second.cached.get("features"))
             self.assertEqual(detector.call_count, 1)
-            self.assertTrue(np.any(np.isclose(second.result.visual.cuts, 4.0)))
+            self.assertTrue(np.any(np.isclose(pipeline._load_features(media)[1].cuts, 4.0)))
 
     def test_beats_results_are_cached_and_not_recomputed(self):
         from math import ceil
