@@ -150,7 +150,7 @@ class YoloObjectRefiner:
                 try:
                     try:
                         results = self._model.track(source=frames, tracker="bytetrack.yaml", persist=False,
-                                                    conf=0.25, imgsz=640, device=self._device,
+                                                    conf=0.25, imgsz=640, device=self._device, half=self._device != "cpu",
                                                     verbose=False, stream=False)
                     except RuntimeError as exc:
                         if self._device == "cpu" or "memory" not in str(exc).casefold():
@@ -159,7 +159,7 @@ class YoloObjectRefiner:
                         self._torch.cuda.empty_cache()
                         self._device = "cpu"
                         results = self._model.track(source=frames, tracker="bytetrack.yaml", persist=False,
-                                                    conf=0.25, imgsz=640, device="cpu",
+                                                    conf=0.25, imgsz=640, device="cpu", half=False,
                                                     verbose=False, stream=False)
                     tracks: dict = {}
                     for frame_index, result in enumerate(results):
