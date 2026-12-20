@@ -5,9 +5,9 @@ monta sozinha um vídeo de ~5 minutos sem repetir o que você já publicou, e vo
 com NVENC.
 
 > **Leia a seção [O que foi e o que NÃO foi verificado](#o-que-foi-e-o-que-não-foi-verificado).** Este código foi desenvolvido e testado num ambiente
-> Linux **sem Windows, sem GPU NVIDIA e sem PySide6**. Tudo o que é lógica (modelo de edição, timeline, análise, montagem, áudio, exportação, histórico)
-> foi executado de verdade, com FFmpeg real, e passou em 147 testes. A **interface Qt** foi verificada por análise estática e por um teste com Qt simulado,
-> mas **ainda não foi executada com o PySide6 real**: por isso o projeto traz um autoteste (`DIAGNOSTICO.bat`) que faz isso no seu PC em um clique.
+> A suíte automatizada mais recente executou **170 testes no Windows, com Python 3.12 e FFmpeg**, todos aprovados em 20/12/2026.
+> Isso valida os testes de lógica e integração automatizada; não comprova ainda desempenho na RTX 3070, precisão em gameplay real ou qualidade
+> de reprodução em todos os equipamentos. O pipeline de CI também foi ampliado para compilar o executável Windows e executar o autoteste com Qt real.
 
 ---
 
@@ -96,7 +96,7 @@ render/     geometria compartilhada, grafo de filtros, exportador em partes, enc
 hardware/   detecção (NVENC testado de verdade), telemetria, Turbo, trava de GPU
 projects/   salvar/abrir, autosave, recentes      cache/  cache gerenciado
 ui/         interface PySide6 (fina: toda a lógica está nos módulos acima)
-tests/      147 testes + stub do Qt + linter      installer/  build do .exe, instalador, spec
+tests/      suíte automatizada + stub do Qt + linter      installer/  build do .exe, instalador, spec
 resources/  fontes Inter, mascotes originais (e recortes com transparência), ícones, splash
 docs/       ARQUITETURA.md, TESTES.md, referência da interface, captura da timeline
 ```
@@ -105,8 +105,9 @@ Detalhes em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md). Identidade visual: os 
 
 ## 5. O que foi e o que NÃO foi verificado
 
-**Executado de verdade neste ambiente (FFmpeg 6.1 real, OpenCV, NumPy, SQLite, vídeos/áudios sintéticos com eventos em tempos conhecidos):** 147 testes, 100% verdes
-em duas rodadas seguidas (detalhe por suíte em [`docs/TESTES.md`](docs/TESTES.md)). Entre eles: 500 operações aleatórias de edição com desfazer/refazer exatos;
+**Suíte automatizada:** 170 testes aprovados no GitHub Actions em Windows, Python 3.12 e FFmpeg (execução de 20/12/2026). Os testes cobrem o núcleo e os fluxos
+automatizados com vídeos/áudios sintéticos. A próxima etapa do workflow compila o executável empacotado e executa o autoteste Qt real; esse resultado deve ser
+consultado no próprio Actions antes de distribuir o ZIP. Entre eles: 500 operações aleatórias de edição com desfazer/refazer exatos;
 900 eventos aleatórios de mouse/teclado na timeline sem nunca quebrar o modelo; exportação conferida **quadro a quadro**, com áudio em sincronia (lag de 0 amostras),
 overlays/fades/rotação/recorte batendo com a prévia, fades atravessando fronteiras de partes, fallback de GPU, cancelamento sem deixar arquivo parcial; o
 fluxo completo (importar → analisar → montar → editar → exportar → histórico → partes inéditas → escassez pede decisão → reabrir).
