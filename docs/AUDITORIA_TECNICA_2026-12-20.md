@@ -136,3 +136,37 @@ Os arquivos podem ser curtos (30–90 s) e não precisam conter o vídeo complet
 - Novos modelos: **ainda não instalados nem integrados**.
 - Testes Windows/RTX 3070/gameplay real: **pendentes**.
 - Executável: **não gerado**.
+
+
+## 9. Decisão comparativa: VideoMAE V2 x InternVideo2.5
+
+A comparação foi feita pensando no uso local, em gameplay de GTA/Battlefield/CoD e no limite de 8 GB de VRAM da RTX 3070.
+
+| Modelo | Função principal | Porte / custo publicado | Adequação ao projeto |
+|---|---|---|---|
+| VideoMAE V2 ViT-S | Classificação de ações em clipes curtos | 22 milhões de parâmetros; 57 GFLOPs no protocolo 16×4×1; 83,6% top-1 em Kinetics-400 | É o candidato mais viável para um classificador auxiliar leve. Não explica cenas em linguagem natural e depende das classes do conjunto de treino. |
+| VideoMAE V2 ViT-B | Classificação de ações em clipes curtos | 87 milhões de parâmetros; 180 GFLOPs no protocolo 16×4×1; 86,6% top-1 em Kinetics-400 | Mais preciso no benchmark publicado, porém mais caro. Ainda é classificação genérica, não detector de kills, headshots, explosões ou acidentes específicos de jogos. |
+| InternVideo2.5 | Compreensão multimodal de vídeo longo, com contexto temporal e linguagem | Modelo publicado de 8 bilhões de parâmetros; arquitetura MLLM com percepção temporal rica | Capacidades mais amplas, mas porte incompatível com execução confortável na RTX 3070 8 GB sem quantização/offload e sem benchmark real de latência. |
+
+### Decisão
+
+1. **Não integrar InternVideo2.5 8B nesta build.** A exigência de memória e o custo de execução não combinam com a meta de análise local responsiva na RTX 3070 8 GB. Não será instalado silenciosamente nem tratado como disponível.
+2. **Manter VideoMAE V2 ViT-S como candidato experimental**, não como detector obrigatório. Só deve entrar no pipeline depois de medir precisão/recall em gravações reais de gameplay. Kinetics-400 é um benchmark de ações gerais; sua acurácia publicada não prova detecção de eventos específicos de jogos.
+3. **Manter a combinação já implementada para esta máquina:** sinais visuais baratos como pré-filtro; BEATs para evidência acústica; YOLO11x + ByteTrack para objetos/movimento; Qwen3-VL Instruct para revisão visual de trechos ambíguos e Thinking apenas quando a primeira resposta for fraca; Faster-Whisper para transcrição e Silero VAD para localizar fala.
+4. **Limite importante:** Qwen3-VL recebe três quadros por momento candidato, não o vídeo inteiro. Ele revisa trechos já encontrados pelo pipeline; não substitui um detector temporal que percorra todo o vídeo. Portanto, ainda não se pode afirmar que todos os combates perdidos pelos sinais tradicionais serão recuperados.
+5. Nenhum dos pesos BEATs, YOLO11x, Qwen3-VL, Whisper ou VideoMAE é baixado automaticamente durante a inicialização. Os downloads são locais e explícitos na aba Modelos/instalador; a análise continua com os recursos tradicionais quando um modelo opcional não está instalado.
+
+### Referências técnicas da comparação
+
+- VideoMAE V2, artigo: https://arxiv.org/abs/2303.16727
+- VideoMAE V2, tabela de modelos e resultados no MMAction2: https://github.com/open-mmlab/mmaction2/blob/main/configs/recognition/videomaev2/README.md
+- InternVideo2.5, repositório e model zoo oficial: https://github.com/OpenGVLab/InternVideo/tree/main/InternVideo2.5
+- InternVideo2.5, artigo: https://arxiv.org/abs/2501.12386
+
+## 10. Alterações adicionais após a auditoria
+
+- O GpuGate agora registra os descarregadores dos três clientes Ollama logo na inicialização e novamente após atualizar as configurações. Isso evita depender de uma análise anterior para liberar VRAM antes de exportar.
+- O teste de hardware verifica que contexto, visão e Thinking são descarregados ao solicitar a GPU para NVENC.
+- O resultado do PySceneDetect é marcado como dado de recurso alterado e salvo no cache. Antes, a detecção podia ser repetida em reanálises mesmo quando o cache de sinais já existia.
+- A extração de tempos do PySceneDetect usa a propriedade seconds, evitando a API depreciada.
+- A validação automatizada Windows mais recente que passou executou 168 testes em Python 3.12. As alterações posteriores descritas acima estão em nova execução de CI; não são declaradas aprovadas até a conclusão dessa execução.
