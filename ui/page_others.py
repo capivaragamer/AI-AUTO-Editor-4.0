@@ -174,6 +174,8 @@ class ModelsPage(QWidget):
 
     def _unload(self) -> None:
         self.ctx.ollama.unload()
+        if self.ctx.ollama_vision is not None:
+            self.ctx.ollama_vision.unload()
         self.sv.toast("ok", "Pedi ao Ollama para liberar a GPU. O Whisper é descarregado ao fim de cada transcrição.")
 
     def refresh(self) -> None:
@@ -184,9 +186,9 @@ class ModelsPage(QWidget):
                             f"Ollama: {'rodando' if up else 'não está rodando (opcional)'}{self._vram}")
         models = ctx.models()
         self.table.setRowCount(len(models))
-        cur_w, cur_o = ctx.profile.whisper_model, ctx.settings.ai.ollama_model
+        cur_w, cur_o, cur_v = ctx.profile.whisper_model, ctx.settings.ai.ollama_model, ctx.settings.ai.ollama_vision_model
         for i, m in enumerate(models):
-            using = (m.kind == "whisper" and m.key == cur_w) or (m.kind == "ollama" and m.key == cur_o)
+            using = (m.kind == "whisper" and m.key == cur_w) or (m.kind == "ollama" and m.key == cur_o) or (m.kind == "vision" and m.key == cur_v)
             state = ("✔ instalado" if m.installed else "não instalado") + (" · em uso" if using else "") + {"pesado": " · ⚠ pesado", "sem_gpu": " · CPU"}.get(m.compat, "")
             for c, v in enumerate((m.title, m.purpose, f"{m.size_gb:.1f} GB", f"~{m.vram_gb:.1f} GB", m.speed, state)):
                 it = QTableWidgetItem(v)
@@ -207,6 +209,8 @@ class ModelsPage(QWidget):
     def _use(self, m) -> None:
         if m.kind == "whisper":
             self.ctx.settings.ai.whisper_model = m.key
+        elif m.kind == "vision":
+            self.ctx.settings.ai.ollama_vision_model = m.key
         else:
             self.ctx.settings.ai.ollama_model = m.key
         self.ctx.settings.save()
