@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 import re
 import tempfile
 import threading
@@ -162,6 +163,17 @@ class AnalysisTests(Base):
         self.assertTrue(r2.cached["features"])
         self.assertLess(time.time() - t0, 1.5)
         self.assertGreaterEqual(len(r2.moments), len(r1.moments))                    # mais sensível => pelo menos tantos momentos
+
+    def test_speech_cache_is_invalidated_when_whisper_model_changes(self):
+        p = self.pipeline()
+        media = replace(self.media, fingerprint=self.media.fingerprint + "_model_switch")
+        speech = SpeechResult([SpeechSegment(1.0, 2.0, "transcrição de teste")], "whisper", "small")
+        p._save_speech(media, speech)
+        try:
+            self.assertIsNotNone(p._load_speech(media, "small"))
+            self.assertIsNone(p._load_speech(media, "large-v3"))
+        finally:
+            p._speech_file(media).unlink(missing_ok=True)
 
     def test_with_whisper_text_improves_context_and_hallucinations_dropped(self):
         FakeWhisper.calls = 0
