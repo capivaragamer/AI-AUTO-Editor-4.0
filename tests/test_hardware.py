@@ -1,6 +1,7 @@
 import unittest
 
 from tests.helpers import Base
+from ai.catalog import VISION_MODELS, catalog
 from app.settings import Settings
 from hardware.detect import GpuInfo, HardwareInfo, detect_hardware, probe_encoder
 from hardware.gpu_gate import GpuGate
@@ -77,6 +78,18 @@ class HwTests(Base):
         busy.pace(max_sleep=0.02)
         self.assertGreater(busy.throttled_seconds, 0.0)
         self.assertEqual(busy.overloaded(), "cpu")
+
+    def test_qwen3_vl_models_are_catalogued_and_flagged_for_vram(self):
+        class FakeOllama:
+            def installed_models(self):
+                return [{"name": VISION_MODELS[0][0]}]
+        entries = catalog(self.rtx3070(), 6.5, FakeOllama())
+        vision = [m for m in entries if m.kind == "vision"]
+        self.assertEqual(len(vision), 2)
+        self.assertTrue(vision[0].installed)
+        self.assertFalse(vision[1].installed)
+        self.assertEqual(vision[0].compat, "pesado")
+        self.assertIn("projetor visual", vision[0].note)
 
     def test_gpu_gate_unloads_other_owner(self):
         g, log = GpuGate(), []
