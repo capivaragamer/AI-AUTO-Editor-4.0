@@ -45,6 +45,7 @@ class AiSettings:
     ollama_vision_model: str = ""
     ollama_thinking_model: str = ""
     beats_enabled: bool = False
+    silero_vad_enabled: bool = True
     auto_analyze: bool = True          # analisar sozinho ao importar um vídeo
     action_sensitivity: int = 50       # 0..100
     focus: str = "balanced"            # balanced | action | speech | humor
