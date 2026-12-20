@@ -47,6 +47,7 @@ class AiSettings:
     beats_enabled: bool = False
     silero_vad_enabled: bool = True
     scene_detector_enabled: bool = True
+    yolo_enabled: bool = False
     auto_analyze: bool = True          # analisar sozinho ao importar um vídeo
     action_sensitivity: int = 50       # 0..100
     focus: str = "balanced"            # balanced | action | speech | humor
