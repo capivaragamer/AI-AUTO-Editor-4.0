@@ -72,13 +72,14 @@ class _Mux:
 
 class AnalysisPipeline:
     def __init__(self, cache: CacheManager, profile: Profile, ai_cfg, governor: Governor | None = None, gate=None,
-                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None, beats_backend=None) -> None:
+                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None, beats_backend=None, vad_backend=None) -> None:
         self.cache, self.profile, self.ai, self.governor, self.gate = cache, profile, ai_cfg, governor, gate
         self._backend = speech_backend
         self.refiner = refiner
         self.models_dir = models_dir
         self.vision_refiner = vision_refiner
         self.beats_backend = beats_backend
+        self.vad_backend = vad_backend
 
     # ---------------------------------------------------------------- cache
     def _meta_ok(self, meta: dict, media: MediaRef) -> bool:
@@ -124,18 +125,18 @@ class AnalysisPipeline:
         f = self._speech_file(media)
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            if d.get("version") != ANALYSIS_VERSION or d.get("source") != "whisper":
+            if d.get("version") != ANALYSIS_VERSION or d.get("source") not in ("whisper", "silero-vad"):
                 return None
             # Uma transcrição só é reutilizável se veio do mesmo modelo solicitado.
             # Evita manter texto antigo ao trocar small/turbo/large-v3 nas configurações.
             if str(d.get("model", "")) != str(model or ""):
                 return None
-            return SpeechResult([SpeechSegment.from_dict(x) for x in d["segments"]], "whisper", d.get("model", ""))
+            return SpeechResult([SpeechSegment.from_dict(x) for x in d["segments"]], d.get("source", "whisper"), d.get("model", ""))
         except (OSError, ValueError, KeyError):
             return None
 
     def _save_speech(self, media: MediaRef, sp: SpeechResult) -> None:
-        if sp.source != "whisper":
+        if sp.source not in ("whisper", "silero-vad"):
             return
         d = {"version": ANALYSIS_VERSION, "source": sp.source, "model": sp.model, "segments": [s.to_dict() for s in sp.segments]}
         tmp = self._speech_file(media).with_suffix(".tmp")
@@ -316,7 +317,36 @@ class AnalysisPipeline:
                     warnings.append(f"A transcrição falhou ({exc}). Usei a detecção de fala por energia (sem texto).")
             elif why:
                 warnings.append(f"{why} Usei a detecção de fala por energia (sem texto); ação e eventos continuam funcionando.")
-        # ---- substituto: fala por energia (sem transcrição)
+        # ---- VAD local: separa fala de música/ruído quando Whisper não está disponível
+        if self.vad_backend is not None:
+            if use_cache:
+                hit = self._load_speech(media, "silero-vad")
+                if hit is not None:
+                    cached["speech"] = True
+                    mux.set("speech", 1.0, "Usando segmentos Silero VAD guardados…")
+                    return hit
+            vad_ok, vad_why = self.vad_backend.available()
+            if vad_ok:
+                if not wav.exists():
+                    mux.set("speech", 0.01, "Extraindo áudio para Silero VAD…")
+                    if not sa.decode_audio_16k(media.path, wav, token):
+                        vad_ok = False
+                        vad_why = "Não consegui extrair áudio para Silero VAD."
+                if vad_ok and wav.exists():
+                    try:
+                        mux.set("speech", 0.05, "Separando fala com Silero VAD…")
+                        vad_segments = self.vad_backend.detect(wav, media.duration, token)
+                        sp = SpeechResult(vad_segments, "silero-vad", "silero-vad")
+                        self._save_speech(media, sp)
+                        mux.set("speech", 1.0, "Fala segmentada com Silero VAD.")
+                        return sp
+                    except Cancelled:
+                        raise
+                    except Exception as exc:  # noqa: BLE001
+                        warnings.append(f"Silero VAD falhou ({exc}); usei a detecção por energia.")
+            else:
+                warnings.append(f"Silero VAD indisponível: {vad_why}; usei a detecção por energia.")
+        # ---- substituto final: fala por energia (sem transcrição)
         segs: list[SpeechSegment] = []
         if a is not None:
             segs = energy_segments(speech_intervals(audio_events(a)["speech"], sa.BIN))
