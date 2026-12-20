@@ -61,16 +61,17 @@ def run(argv: list[str]) -> int:
     print(f"{APP_NAME} {__version__} — autoteste da interface\n")
 
     def step(name: str, fn, skip_if_stub: bool = False):
-        import PySide6
-        if skip_if_stub and getattr(PySide6, "__stub__", False):
-            rep.add("PULOU", name, "(Qt simulado)")
-            return None
+        rep.begin(name)
         try:
-            r = fn()
-            rep.add("OK", name, r if isinstance(r, str) else "")
-            return r
+            import PySide6
+            if skip_if_stub and getattr(PySide6, "__stub__", False):
+                rep.add("PULOU", name, "(Qt simulado)")
+                return None
+            result = fn()
+            rep.add("OK", name, result if isinstance(result, str) else "")
+            return result
         except Exception:  # noqa: BLE001
-            rep.add("FALHA", name, traceback.format_exc().replace("\n", "\n        "))
+            rep.add("FALHA", name, traceback.format_exc().replace("\\n", "\\n        "))
             return None
 
     # ---------------------------------------------------------------- ambiente
@@ -310,5 +311,6 @@ def _finish(rep: Report, home: Path) -> int:
         print(f"\nRelatório gravado em:\n  {out}\n  {dest}")
     except Exception:
         print(f"\nRelatório gravado em: {out}")
-    print(f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)")
+    final_line = f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)"
+    rep._persist(final_line)
     return 1 if rep.failed else 0
