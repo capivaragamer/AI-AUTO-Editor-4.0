@@ -311,7 +311,14 @@ def _finish(rep: Report, home: Path) -> int:
     out.write_text(text, encoding="utf-8")
     try:
         from app import paths
-        dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        # O autoteste usa AIAE_HOME temporário para isolar projetos/cache.
+        # O relatório final também precisa ficar no diretório persistente normal do usuário.
+        override = os.environ.pop("AIAE_HOME", None)
+        try:
+            dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        finally:
+            if override is not None:
+                os.environ["AIAE_HOME"] = override
         dest.write_text(text, encoding="utf-8")
         print(f"\nRelatório gravado em:\n  {out}\n  {dest}")
     except Exception:
