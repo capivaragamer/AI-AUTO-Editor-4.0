@@ -35,5 +35,13 @@ jobs:
       - name: Instalar dependências de teste
         run: python -m pip install --upgrade pip; python -m pip install -r requirements-dev.txt
 
+      - name: Validar sintaxe do código e scripts de build
+        shell: pwsh
+        run: |
+          python -m compileall -q app ai analysis editor hardware render timeline ui
+          python -c "import ast; ast.parse(open('installer/AIAutoEditor.spec', encoding='utf-8').read())"
+          $script = Get-Content installer/build_exe.ps1 -Raw
+          [void][scriptblock]::Create($script)
+
       - name: Executar testes
         run: python -m unittest discover -v
