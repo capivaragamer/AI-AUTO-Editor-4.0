@@ -72,12 +72,13 @@ class _Mux:
 
 class AnalysisPipeline:
     def __init__(self, cache: CacheManager, profile: Profile, ai_cfg, governor: Governor | None = None, gate=None,
-                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None) -> None:
+                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None, beats_backend=None) -> None:
         self.cache, self.profile, self.ai, self.governor, self.gate = cache, profile, ai_cfg, governor, gate
         self._backend = speech_backend
         self.refiner = refiner
         self.models_dir = models_dir
         self.vision_refiner = vision_refiner
+        self.beats_backend = beats_backend
 
     # ---------------------------------------------------------------- cache
     def _meta_ok(self, meta: dict, media: MediaRef) -> bool:
@@ -166,6 +167,7 @@ class AnalysisPipeline:
         tmpdir = self.cache.tmp_dir()
         wav = tmpdir / "audio16k.wav"
         audio_ok = {"v": False}
+        feature_dirty = {"v": False}
 
         def audio_branch():
             nonlocal a
@@ -179,6 +181,25 @@ class AnalysisPipeline:
                     warnings.append("Não consegui extrair o áudio deste vídeo.")
             elif want_audio:
                 audio_ok["v"] = False
+            if want_audio and a is not None and self.beats_backend is not None and not any(k.startswith("beats_") for k in a.arrays):
+                available, why = self.beats_backend.available()
+                if available:
+                    if not wav.exists():
+                        mux.set("audio", 0.82, "Extraindo áudio para classificar eventos BEATs…")
+                        audio_ok["v"] = sa.decode_audio_16k(media.path, wav, token)
+                    if wav.exists():
+                        try:
+                            mux.set("audio", 0.84, "Classificando tiros, explosões, fala e música com BEATs…")
+                            extra = self.beats_backend.classify(wav, media.duration, token,
+                                lambda f: mux.set("audio", 0.84 + 0.15 * f, "BEATs: classificando eventos acústicos…"))
+                            a.arrays.update(extra)
+                            feature_dirty["v"] = True
+                        except Cancelled:
+                            raise
+                        except Exception as exc:  # noqa: BLE001
+                            warnings.append(f"BEATs não conseguiu classificar o áudio ({exc}); mantive os sinais tradicionais.")
+                else:
+                    warnings.append(f"BEATs não aplicado: {why}")
             mux.set("audio", 1.0)
             timings["audio"] = time.time() - t0
 
@@ -203,7 +224,7 @@ class AnalysisPipeline:
                 except BaseException:
                     token.cancel()
                     raise
-            if not cached["features"] and (a is not None or v is not None):
+            if (not cached["features"] or feature_dirty["v"]) and (a is not None or v is not None):
                 self._save_features(media, a, v)
             token.check()
 
