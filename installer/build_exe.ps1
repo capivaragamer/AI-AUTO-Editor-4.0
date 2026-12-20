@@ -110,11 +110,11 @@ Copy-Item (Join-Path $ffDir "*") (Join-Path $app "ffmpeg") -Recurse -Force
 
 # 5) Verificação do executável empacotado. Qualquer falha interrompe o build.
 Write-Host "Validando versão do executável..." -ForegroundColor Cyan
-& $exe --version
-if ($LASTEXITCODE -ne 0) { throw "O executável não iniciou com --version." }
+$versionRun = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru -WindowStyle Hidden
+if ($versionRun.ExitCode -ne 0) { throw "O executável não iniciou com --version (código $($versionRun.ExitCode))." }
 Write-Host "Executando autoteste com PySide6 real dentro do pacote..." -ForegroundColor Cyan
-& $exe --selftest
-if ($LASTEXITCODE -ne 0) { throw "O autoteste do executável falhou. Consulte o relatório de diagnóstico; pacote não será publicado." }
+$selftestRun = Start-Process -FilePath $exe -ArgumentList "--selftest" -Wait -PassThru -WindowStyle Hidden
+if ($selftestRun.ExitCode -ne 0) { throw "O autoteste do executável falhou (código $($selftestRun.ExitCode)). Consulte o relatório de diagnóstico; pacote não será publicado." }
 
 # 6) ZIP portátil e, opcionalmente, instalador Inno Setup.
 $zipOut = Join-Path $root "dist\AIAutoEditor-portatil-$version.zip"
