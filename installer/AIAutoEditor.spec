@@ -5,12 +5,24 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 datas, binaries, hidden = [(str(ROOT / "resources"), "resources")], [], []
-for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml"):
+# Os pacotes NVIDIA são essenciais para a transcrição CUDA no executável.
+# Sem coletá-los, o ambiente de desenvolvimento pode usar a RTX 3070, mas o .exe
+# pode sair sem as DLLs cuBLAS/cuDNN e cair silenciosamente para CPU.
+packages = (
+    "faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av",
+    "huggingface_hub", "pynvml",
+    "nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_runtime", "nvidia.nvjitlink",
+)
+for pkg in packages:
     try:
         d, b, h = collect_all(pkg)
-        datas += d; binaries += b; hidden += h
-    except Exception:
-        pass                                   # pacote opcional ausente: o aplicativo cai no modo "fala por energia"
+        datas += d
+        binaries += b
+        hidden += h
+    except Exception as exc:
+        # Os componentes de IA são opcionais; os NVIDIA ausentes indicam que
+        # requirements-gpu.txt não foi instalado e a transcrição usará CPU.
+        print(f"[PyInstaller] pacote opcional não coletado ({pkg}): {exc}")
 hidden += collect_submodules("ui") + collect_submodules("timeline") + ["PySide6.QtMultimedia", "PySide6.QtTest"]
 
 a = Analysis([str(ROOT / "main.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,
