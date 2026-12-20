@@ -6,3 +6,6 @@ ultralytics-thop>=2.0
 PyYAML>=6.0
 tqdm>=4.66
 matplotlib>=3.8
+requests>=2.31
+polars>=1.0
+safetensors>=0.4
