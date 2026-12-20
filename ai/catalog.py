@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ai.ollama import OllamaClient
 from ai.beats import checkpoint_path, download_checkpoint as download_beats_checkpoint
+from ai.yolo import checkpoint_path as yolo_checkpoint_path, download_checkpoint as download_yolo_checkpoint
 from analysis.speech import whisper_installed
 from app import paths
 from hardware.detect import HardwareInfo
@@ -15,7 +16,7 @@ from hardware.detect import HardwareInfo
 @dataclass
 class ModelEntry:
     key: str
-    kind: str                  # whisper | ollama | vision | thinking | beats
+    kind: str                  # whisper | ollama | vision | thinking | beats | yolo
     title: str
     purpose: str
     size_gb: float
@@ -93,6 +94,18 @@ def catalog(hw: HardwareInfo, vram_budget_gb: float, ollama: OllamaClient | None
     if not hw.gpu.present:
         beats.compat, beats.note = "sem_gpu", "Sem GPU NVIDIA: BEATs ainda pode rodar na CPU, mas será mais lento."
     out.append(beats)
+    yp = yolo_checkpoint_path()
+    yolo_installed = yp.is_file() and yp.stat().st_size > 100 * 1024 * 1024
+    yolo = ModelEntry("yolo11x", "yolo", "YOLO11x + ByteTrack",
+                      "Rastreia aviões e veículos em quadros de momentos ambíguos", 0.11, 2.2,
+                      "6 quadros/trecho · GPU", yolo_installed)
+    if not hw.gpu.present:
+        yolo.compat, yolo.note = "sem_gpu", "Sem GPU NVIDIA: o rastreamento pode funcionar na CPU, mas será lento."
+    elif yolo.vram_gb > vram_budget_gb:
+        yolo.compat, yolo.note = "pesado", "Rastreamento pesado; é executado separado de BEATs e Qwen para liberar VRAM."
+    else:
+        yolo.note = "Executado antes da IA visual; o bloqueio de GPU descarrega BEATs/Ollama antes de carregar YOLO."
+    out.append(yolo)
     return out
 
 
