@@ -138,6 +138,9 @@ class BEATs(nn.Module):
             fbank_std: float = 6.55582,
     ):
         fbank = self.preprocess(source, fbank_mean=fbank_mean, fbank_std=fbank_std)
+        # Kaldi fbank é calculado em CPU; transfere os recursos para o dispositivo
+        # do encoder antes da inferência para permitir CUDA sem enviar waveform CUDA ao Kaldi.
+        fbank = fbank.to(next(self.parameters()).device)
 
         if padding_mask is not None:
             padding_mask = self.forward_padding_mask(fbank, padding_mask)
