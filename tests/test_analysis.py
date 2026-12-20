@@ -89,6 +89,23 @@ class AnalysisTests(Base):
         self.assertGreater(peak("scream", self.events[-1]), 0.7)
         self.assertGreater(peak("laugh", self.events[3]), 0.4)
 
+
+    def test_audio_events_keep_array_lengths_for_very_short_clips(self):
+        # np.convolve(mode="same") devolvia 5 valores para entradas menores que o kernel.
+        # Isso desalinhava as curvas e podia quebrar a fusão de momentos em vídeos curtos.
+        keys = ("db_max", "calm_db", "flat", "low_db", "low_jump", "loud", "onset_rate",
+                "crest", "period", "centroid", "mod_syl", "voice")
+        for n in (1, 2, 3, 4, 5):
+            arrays = {key: np.full(n, 0.0, dtype=np.float32) for key in keys}
+            arrays["db_max"][:] = -30
+            arrays["calm_db"][:] = -30
+            arrays["period"][:] = 0.1
+            arrays["flat"][:] = 0.1
+            result = audio_events(sa.AudioFeatures(duration=n * sa.BIN, n=n, arrays=arrays))
+            for name, values in result.items():
+                self.assertEqual(len(values), n, f"{name} deve manter {n} bins")
+                self.assertTrue(np.isfinite(values).all(), name)
+
     def test_visual_events(self):
         v = sv.visual_features(str(self.video), 66.0)
         E = sv.visual_events(v)
