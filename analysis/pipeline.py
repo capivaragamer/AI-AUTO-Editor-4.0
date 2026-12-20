@@ -279,7 +279,7 @@ class AnalysisPipeline:
                 mux.set("llm", 0.05, "Entendendo o contexto com a IA local…")
                 try:
                     st = self.refiner.refine(res.moments, token, lambda f: mux.set("llm", f))
-                    llm_info = {"asked": st.asked, "changed": st.changed, "failed": st.failed, "skipped": st.skipped_reason}
+                    llm_info.update({"asked": st.asked, "changed": st.changed, "failed": st.failed, "skipped": st.skipped_reason}
                     if st.skipped_reason:
                         warnings.append(f"Contexto por IA local não aplicado: {st.skipped_reason}")
                 except Cancelled:
