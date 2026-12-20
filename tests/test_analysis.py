@@ -16,6 +16,7 @@ from ai.context import ContextRefiner
 from ai.vision import VisionRefiner
 from ai.beats import label_indices
 from analysis.vad import SileroVADBackend
+from analysis.objects import summarize_tracks
 from ai.ollama import OllamaClient, extract_json
 from analysis import signals_audio as sa, signals_visual as sv
 from analysis.events import audio_events, speech_intervals
@@ -93,6 +94,17 @@ class AnalysisTests(Base):
         self.assertGreater(peak("scream", self.events[-1]), 0.7)
         self.assertGreater(peak("laugh", self.events[3]), 0.4)
 
+
+    def test_yolo_bytetrack_summarizes_aircraft_and_vehicle_motion(self):
+        tracks = {
+            7: {"label": "airplane", "centers": [(0.3, 0.2), (0.32, 0.31), (0.35, 0.48)], "frames": [0, 2, 4]},
+            8: {"label": "car", "centers": [(0.1, 0.5), (0.4, 0.5)], "frames": [1, 3]},
+            9: {"label": "person", "centers": [(0.2, 0.2), (0.3, 0.3)], "frames": [0, 1]},
+        }
+        result = summarize_tracks(tracks, 6)
+        self.assertEqual(len(result), 2)
+        self.assertTrue(any("airplane" in item and "descendente" in item for item in result))
+        self.assertTrue(any("car" in item for item in result))
 
     def test_silero_vad_merges_overlapping_speech_segments(self):
         segments = SileroVADBackend.to_segments([
