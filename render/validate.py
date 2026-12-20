@@ -83,7 +83,7 @@ def validate_output(path: Path, *, duration: float, width: int, height: int, fps
     # Verifica a cadência real dos PTS. Contagem correta de quadros não garante
     # reprodução fluida se a concatenação introduzir lacunas/duplicações entre partes.
     try:
-        pr = ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
+        pr = ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets", "-show_entries", "packet=pts_time",
                      "-of", "csv=p=0", str(path)], timeout=180)
         pts = []
         for line in pr.stdout.splitlines():
