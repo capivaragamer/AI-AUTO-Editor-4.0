@@ -78,8 +78,12 @@ class OllamaClient:
         return self.generate_json(prompt, system, keep_alive, num_ctx, images=encoded)
 
     def unload(self) -> None:
-        """Libera a VRAM (keep_alive=0) para o Whisper/exportação."""
+        """Libera a VRAM apenas se este modelo já estiver carregado no Ollama."""
         try:
+            running = self._req("/api/ps", timeout=2).get("models", [])
+            names = [str(item.get("name", item.get("model", ""))) for item in running]
+            if not any(name == self.model or name.startswith(self.model + ":") or self.model in name for name in names):
+                return
             self._req("/api/generate", {"model": self.model, "prompt": "", "keep_alive": 0}, timeout=5)
         except OllamaError:
             pass
