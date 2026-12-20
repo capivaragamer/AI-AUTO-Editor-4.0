@@ -187,10 +187,18 @@ class BEATsBackend:
             if not starts or starts[-1] != final_start:
                 starts.append(final_start)
             windows = [audio[s:s + win] for s in starts]
-            for offset in range(0, len(windows), self.batch_size):
+            effective_batch = min(self.batch_size, 4)
+            if self._device.type == "cuda":
+                try:
+                    free_vram, _ = self._torch.cuda.mem_get_info(self._device)
+                    free_gb = free_vram / 2**30
+                    effective_batch = 2 if free_gb < 1.5 else 4 if free_gb < 3.0 else 8 if free_gb < 5.0 else self.batch_size
+                except Exception:
+                    effective_batch = min(self.batch_size, 4)
+            for offset in range(0, len(windows), effective_batch):
                 if token:
                     token.check()
-                batch_windows = windows[offset:offset + self.batch_size]
+                batch_windows = windows[offset:offset + effective_batch]
                 batch = self._torch.from_numpy(np.stack(batch_windows).astype(np.float32))
                 with self._torch.inference_mode():
                     probs = self._model.extract_features(batch)[0].float().cpu().numpy()
