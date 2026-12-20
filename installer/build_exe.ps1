@@ -110,11 +110,36 @@ Copy-Item (Join-Path $ffDir "*") (Join-Path $app "ffmpeg") -Recurse -Force
 
 # 5) Verificação do executável empacotado. Qualquer falha interrompe o build.
 Write-Host "Validando versão do executável..." -ForegroundColor Cyan
-$versionRun = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru -WindowStyle Hidden
+$versionRun = Start-Process -FilePath $exe -ArgumentList "--version" -PassThru -WindowStyle Hidden
+if (-not $versionRun.WaitForExit(60000)) {
+    Stop-Process -Id $versionRun.Id -Force -ErrorAction SilentlyContinue
+    throw "O executável não respondeu a --version em 60 segundos."
+}
 if ($versionRun.ExitCode -ne 0) { throw "O executável não iniciou com --version (código $($versionRun.ExitCode))." }
+
 Write-Host "Executando autoteste com PySide6 real dentro do pacote..." -ForegroundColor Cyan
-$selftestRun = Start-Process -FilePath $exe -ArgumentList "--selftest" -Wait -PassThru -WindowStyle Hidden
-if ($selftestRun.ExitCode -ne 0) { throw "O autoteste do executável falhou (código $($selftestRun.ExitCode)). Consulte o relatório de diagnóstico; pacote não será publicado." }
+$selftestLog = Join-Path $root "selftest-live.log"
+Remove-Item $selftestLog -Force -ErrorAction SilentlyContinue
+$previousSelftestLog = $env:AIAE_SELFTEST_LOG
+$env:AIAE_SELFTEST_LOG = $selftestLog
+try {
+    $selftestRun = Start-Process -FilePath $exe -ArgumentList "--selftest" -PassThru -WindowStyle Hidden
+    # O teste costuma levar poucos minutos. Limite de 30 min impede loop infinito
+    # e deixa o último passo concluído/iniciado gravado em selftest-live.log.
+    if (-not $selftestRun.WaitForExit(1800000)) {
+        Write-Warning "Autoteste excedeu 30 minutos. Últimas linhas do diagnóstico:"
+        if (Test-Path $selftestLog) { Get-Content $selftestLog -Tail 40 | Write-Host }
+        & taskkill.exe /PID $selftestRun.Id /T /F | Out-Null
+        throw "TIMEOUT: autoteste excedeu 30 minutos. Consulte selftest-live.log para identificar a última etapa."
+    }
+    if ($selftestRun.ExitCode -ne 0) {
+        if (Test-Path $selftestLog) { Get-Content $selftestLog -Tail 80 | Write-Host }
+        throw "O autoteste do executável falhou (código $($selftestRun.ExitCode)). Consulte selftest-live.log; pacote não será publicado."
+    }
+}
+finally {
+    $env:AIAE_SELFTEST_LOG = $previousSelftestLog
+}
 
 # 6) ZIP portátil e, opcionalmente, instalador Inno Setup.
 $zipOut = Join-Path $root "dist\AIAutoEditor-portatil-$version.zip"
