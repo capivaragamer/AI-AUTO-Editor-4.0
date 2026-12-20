@@ -124,6 +124,10 @@ class AnalysisPipeline:
             d = json.loads(f.read_text(encoding="utf-8"))
             if d.get("version") != ANALYSIS_VERSION or d.get("source") != "whisper":
                 return None
+            # Uma transcrição só é reutilizável se veio do mesmo modelo solicitado.
+            # Evita manter texto antigo ao trocar small/turbo/large-v3 nas configurações.
+            if str(d.get("model", "")) != str(model or ""):
+                return None
             return SpeechResult([SpeechSegment.from_dict(x) for x in d["segments"]], "whisper", d.get("model", ""))
         except (OSError, ValueError, KeyError):
             return None
