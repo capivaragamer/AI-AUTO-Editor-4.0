@@ -72,11 +72,12 @@ class _Mux:
 
 class AnalysisPipeline:
     def __init__(self, cache: CacheManager, profile: Profile, ai_cfg, governor: Governor | None = None, gate=None,
-                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None) -> None:
+                 speech_backend=None, refiner: ContextRefiner | None = None, models_dir: Path | None = None, vision_refiner=None) -> None:
         self.cache, self.profile, self.ai, self.governor, self.gate = cache, profile, ai_cfg, governor, gate
         self._backend = speech_backend
         self.refiner = refiner
         self.models_dir = models_dir
+        self.vision_refiner = vision_refiner
 
     # ---------------------------------------------------------------- cache
     def _meta_ok(self, meta: dict, media: MediaRef) -> bool:
@@ -152,7 +153,7 @@ class AnalysisPipeline:
         cached: dict[str, bool] = {}
         want_visual = media.kind == "video" and media.has_video
         want_audio = media.has_audio
-        mux = _Mux({"audio": 0.10, "visual": 0.42 if want_visual else 0.0, "speech": 0.33 if want_audio else 0.0, "fuse": 0.10, "llm": 0.05}, progress)
+        mux = _Mux({"audio": 0.10, "visual": 0.42 if want_visual else 0.0, "speech": 0.33 if want_audio else 0.0, "fuse": 0.10, "llm": 0.03, "vision": 0.02}, progress)
         pace = (lambda: self.governor.pace(token)) if self.governor else (lambda: None)
 
         a, v = self._load_features(media) if use_cache else (None, None)
@@ -231,6 +232,20 @@ class AnalysisPipeline:
                 except Exception as exc:  # noqa: BLE001
                     warnings.append(f"Contexto por IA local falhou ({exc}); seguindo só com os detectores.")
             mux.set("llm", 1.0)
+            if use_llm and self.vision_refiner is not None and want_visual:
+                mux.set("vision", 0.02, "Revisando momentos ambíguos com IA visual local…")
+                try:
+                    vst = self.vision_refiner.refine(media, res.moments, self.cache, token,
+                                                     lambda f: mux.set("vision", f, "Revisando quadros com Qwen3-VL…"))
+                    llm_info["vision"] = {"asked": vst.asked, "changed": vst.changed, "failed": vst.failed,
+                                          "skipped": vst.skipped_reason}
+                    if vst.skipped_reason:
+                        warnings.append(f"Revisão visual não aplicada: {vst.skipped_reason}")
+                except Cancelled:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(f"Revisão visual local falhou ({exc}); mantive a análise original.")
+            mux.set("vision", 1.0)
             if progress:
                 progress(1.0, "Análise concluída")
             return AnalysisReport(media.id, res, sp, warnings, timings, cached, llm_info)
