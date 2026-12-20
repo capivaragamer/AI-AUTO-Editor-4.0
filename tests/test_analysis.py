@@ -16,7 +16,7 @@ from ai.context import ContextRefiner
 from ai.vision import VisionRefiner
 from ai.beats import label_indices
 from analysis.vad import SileroVADBackend
-from analysis.objects import summarize_tracks
+from analysis.objects import ObjectStats, summarize_tracks
 from ai.ollama import OllamaClient, extract_json
 from analysis import signals_audio as sa, signals_visual as sv
 from analysis.events import audio_events, speech_intervals
@@ -310,17 +310,29 @@ class AnalysisTests(Base):
             def detect(self, wav_path, duration, token=None):
                 self.calls += 1
                 return [SpeechSegment(1.0, 2.0, "", [], 0.0, 0.0)]
-        fake, fake_vad = FakeBEATs(), FakeVAD()
-        pipeline = AnalysisPipeline(cache, profile, cfg.ai, beats_backend=fake, vad_backend=fake_vad)
+        class FakeObjects:
+            calls = 0
+            def refine(self, media, moments, cache, token=None, progress=None):
+                self.calls += 1
+                if moments:
+                    moments[0].visual_evidence.append("YOLO11x + ByteTrack: carro rastreado.")
+                if progress: progress(1.0)
+                return ObjectStats(asked=1, tracked=1)
+        fake, fake_vad, fake_objects = FakeBEATs(), FakeVAD(), FakeObjects()
+        pipeline = AnalysisPipeline(cache, profile, cfg.ai, beats_backend=fake, vad_backend=fake_vad,
+                                    object_refiner=fake_objects)
         first = pipeline.run(media, use_cache=True)
         self.assertEqual(fake.calls, 1)
         self.assertEqual(fake_vad.calls, 1)
+        self.assertEqual(fake_objects.calls, 1)
         self.assertEqual(first.speech.source, "silero-vad")
+        self.assertEqual(first.llm["objects"]["tracked"], 1)
         self.assertTrue(any(k.startswith("beats_") for k in pipeline._load_features(media)[0].arrays))
         second = pipeline.run(media, use_cache=True)
         self.assertTrue(second.cached.get("features"))
         self.assertEqual(fake.calls, 1)
         self.assertEqual(fake_vad.calls, 1)
+        self.assertEqual(fake_objects.calls, 2)
 
     def test_video_without_audio_still_analyzed(self):
         silent = self.tmp / "mudo.mp4"
