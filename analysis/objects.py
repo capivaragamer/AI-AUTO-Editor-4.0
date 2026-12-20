@@ -41,6 +41,18 @@ def summarize_tracks(tracks: dict, frame_count: int) -> list[str]:
             elif abs(dx) + abs(dy) > 0.16:
                 movement = "; deslocamento visível"
         evidence.append(f"{label} (track {track_id}) em {seen}/{frame_count} quadros{movement}")
+    # Proximidade de dois veículos no mesmo quadro é apenas evidência para revisão,
+    # não uma afirmação automática de colisão.
+    vehicle_tracks = [(tid, item) for tid, item in tracks.items()
+                      if str(item.get("label", "")) in TRACK_CLASSES and item.get("centers")]
+    for i, (id_a, a) in enumerate(vehicle_tracks):
+        frames_a = dict(zip(a.get("frames", []), a.get("centers", [])))
+        for id_b, b in vehicle_tracks[i + 1:]:
+            frames_b = dict(zip(b.get("frames", []), b.get("centers", [])))
+            common = set(frames_a) & set(frames_b)
+            if any(((frames_a[k][0] - frames_b[k][0]) ** 2 +
+                    (frames_a[k][1] - frames_b[k][1]) ** 2) ** 0.5 < 0.10 for k in common):
+                evidence.append(f"veículos tracks {id_a} e {id_b} próximos/sobrepostos no mesmo quadro (verificar possível colisão)")
     return evidence
 
 
