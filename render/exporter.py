@@ -67,7 +67,9 @@ def filter_flag() -> str:
     global _slash_ok
     if _slash_ok is None:
         import tempfile
-        f = Path(tempfile.mkstemp(suffix=".txt")[1])
+        fd, name = tempfile.mkstemp(suffix=".txt")
+        os.close(fd)  # Windows não permite apagar o arquivo enquanto o handle do mkstemp está aberto.
+        f = Path(name)
         try:
             f.write_text("color=c=black:s=64x64:d=0.1[v]", encoding="utf-8")
             r = ff.run(["ffmpeg", "-v", "error", "-nostdin", "-/filter_complex", str(f), "-map", "[v]", "-f", "null", "-"], timeout=20, check=False)
