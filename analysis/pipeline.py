@@ -31,7 +31,7 @@ from editor.model import MediaRef, Moment
 from hardware.tuning import Governor, Profile
 
 log = logging.getLogger("aae.analysis")
-ANALYSIS_VERSION = 5
+ANALYSIS_VERSION = 6
 Progress = Callable[[float, str], None]
 
 
@@ -213,6 +213,17 @@ class AnalysisPipeline:
                                        lambda f: (mux.set("visual", f, "Analisando as imagens (movimento, flashes, cortes)…"), pace()),
                                        strip_dir=strip, strip_step=2.0 if media.duration <= 3600 else 4.0,
                                        hwaccel=self.profile.decode_hwaccel)
+            if want_visual and v is not None and self.ai.scene_detector_enabled and "scene_detector_applied" not in v.arrays:
+                try:
+                    from analysis.scenes import detect_scene_cuts
+                    mux.set("visual", 0.92, "Detectando cortes com PySceneDetect AdaptiveDetector…")
+                    cuts = detect_scene_cuts(media.path, adaptive_threshold=3.0, min_scene_len=12, frame_skip=1)
+                    if cuts:
+                        v.cuts = np.unique(np.concatenate([np.asarray(v.cuts, dtype=np.float32),
+                                                           np.asarray(cuts, dtype=np.float32)]))
+                    v.arrays["scene_detector_applied"] = np.asarray([1], dtype=np.uint8)
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(f"PySceneDetect não aplicado ({exc}); mantive os cortes visuais tradicionais.")
             mux.set("visual", 1.0)
             timings["visual"] = time.time() - t0
 
