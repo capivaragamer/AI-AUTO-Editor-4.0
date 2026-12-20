@@ -17,6 +17,7 @@ from ai.catalog import catalog, disk_free_gb
 from ai.context import ContextRefiner
 from ai.montage import MontageOptions, MontagePlan, plan_montage
 from ai.ollama import OllamaClient
+from ai.vision import VisionRefiner
 from analysis.moments import AnalysisOptions
 from analysis.pipeline import AnalysisPipeline, AnalysisReport
 from analysis.speech import whisper_installed
@@ -77,6 +78,7 @@ class AppContext:
         self.waveforms = WaveformStore(self.cache)
         self.pcm = PcmCache(self.cache, 48000)
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
+        self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
         self.project: Project = Project("Novo projeto")
         self.editor = Editor(self.project, self.settings.audio.music_default_db)
         self._project_listeners: list[Callable[[Project], None]] = []
@@ -190,7 +192,9 @@ class AppContext:
     # ================================================================== análise
     def make_pipeline(self, with_llm: bool = True) -> AnalysisPipeline:
         refiner = ContextRefiner(self.ollama, gate=self.gate) if (with_llm and self.settings.ai.use_ollama) else None
-        return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner, paths.models_dir())
+        vision = VisionRefiner(self.ollama_vision, gate=self.gate) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
+        return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner,
+                                paths.models_dir(), vision_refiner=vision)
 
     def analysis_options(self) -> AnalysisOptions:
         a = self.settings.ai
