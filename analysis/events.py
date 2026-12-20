@@ -16,9 +16,10 @@ def _same_length_mean(x: np.ndarray, width: int) -> np.ndarray:
         return np.zeros(0, dtype=np.float32)
     width = max(1, int(width))
     kernel = np.ones(width, dtype=np.float32) / width
-    full = np.convolve(x.astype(np.float32, copy=False), kernel, mode="full")
-    start = (width - 1) // 2
-    return full[start:start + len(x)].astype(np.float32)
+    left = (width - 1) // 2
+    right = width - 1 - left
+    padded = np.pad(x.astype(np.float32, copy=False), (left, right), mode="edge")
+    return np.convolve(padded, kernel, mode="valid").astype(np.float32)
 
 
 def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
