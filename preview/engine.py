@@ -12,6 +12,7 @@ from typing import Callable
 import numpy as np
 
 from app.settings import AudioSettings
+from app.tasks import CancelToken
 from audio.mixer import AudioMixer
 from cache.manager import CacheManager
 from editor.model import Project
@@ -109,21 +110,46 @@ class PreviewAudio:
         self._lock = threading.Lock()
         self._busy = False
         self._again = False
+        self._closed = False
+        self._token = CancelToken()
         self.last_error = ""
 
     def mark_dirty(self) -> None:
         with self._lock:
+            if self._closed:
+                return
             if self._timer:
                 self._timer.cancel()
+                self._timer = None
+            if self._busy:
+                # Cancela o áudio obsoleto; _build() agenda uma geração atual ao terminar.
+                self._again = True
+                self._token.cancel()
+                return
             self._timer = threading.Timer(self.debounce, self._kick)
             self._timer.daemon = True
             self._timer.start()
 
+    def cancel(self) -> None:
+        """Impede novas gerações e encerra cooperativamente a geração em andamento."""
+        with self._lock:
+            self._closed = True
+            self._again = False
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            self._token.cancel()
+
     def _kick(self) -> None:
         with self._lock:
+            if self._closed:
+                return
             if self._busy:
                 self._again = True
+                self._token.cancel()
                 return
+            if self._token.cancelled:
+                self._token = CancelToken()
             self._busy = True
         threading.Thread(target=self._build, daemon=True, name="aae-preview-audio").start()
 
@@ -133,13 +159,18 @@ class PreviewAudio:
 
     def _build_once(self) -> None:
         rev = self.p.revision
+        token = self._token
         try:
+            token.check()
             dur = self.p.video_end_time()
             if dur <= 0:
                 return
             out = self.cache.dir("previews") / f"{self.p.id}_mix_{rev}.wav"
-            AudioMixer(self.p, self.cfg, workers=3, pcm=self.pcm).render_to_file(out, "s16", 0.0, dur)
-            old = self.path
+            AudioMixer(self.p, self.cfg, workers=3, pcm=self.pcm).render_to_file(out, "s16", 0.0, dur, token)
+            token.check()
+            with self._lock:
+                if self._closed or self.p.revision != rev:
+                    return
             self.path = out
             self.ready_revision, self.last_error = rev, ""
             if self.on_ready:
@@ -151,8 +182,9 @@ class PreviewAudio:
                     except OSError:
                         pass
         except Exception as exc:  # noqa: BLE001
-            self.last_error = str(exc)
-            log.warning("áudio de prévia falhou: %s", exc)
+            if not token.cancelled:
+                self.last_error = str(exc)
+                log.warning("áudio de prévia falhou: %s", exc)
 
     def _build(self) -> None:
         try:
@@ -161,5 +193,6 @@ class PreviewAudio:
             with self._lock:
                 self._busy = False
                 again, self._again = self._again, False
-            if again:
+                closed = self._closed
+            if again and not closed:
                 self._kick()
