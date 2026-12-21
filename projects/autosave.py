@@ -34,12 +34,20 @@ class AutoSaver:
         rev = project.revision
         self._last_tick_rev[project.id] = rev
         backup = (time.time() - self._last_backup) >= self.backup_every
-        if backup:
-            self._last_backup = time.time()
-        fut = self.io.save_async(project, backup=backup)
+        try:
+            fut = self.io.save_async(project, backup=backup)
+        except Exception as exc:
+            # Falha síncrona ao serializar/submeter também precisa liberar a revisão.
+            if self._last_tick_rev.get(project.id) == rev:
+                self._last_tick_rev.pop(project.id, None)
+            self.last_error = str(exc)
+            return False
 
         def done(f):
-            error = f.exception()
+            try:
+                error = f.exception()
+            except Exception as exc:
+                error = exc
             if error:
                 # Permite tentar novamente a mesma revisão no próximo intervalo.
                 if self._last_tick_rev.get(project.id) == rev:
@@ -47,6 +55,8 @@ class AutoSaver:
                 self.last_error = str(error)
             else:
                 self.last_saved_at, self.last_error = time.time(), ""
+                if backup:
+                    self._last_backup = self.last_saved_at
 
         fut.add_done_callback(done)
         return True
