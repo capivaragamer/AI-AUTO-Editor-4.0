@@ -25,21 +25,45 @@ if ($LASTEXITCODE -ne 0) { Write-Warning "Não consegui instalar as bibliotecas 
 
 # 2) FFmpeg (com NVENC) — baixado uma vez e verificado por SHA-256
 $ffDir = Join-Path $root "installer\ffmpeg"
-if (-not (Test-Path (Join-Path $ffDir "ffmpeg.exe"))) {
+if (-not ((Test-Path (Join-Path $ffDir "ffmpeg.exe")) -and (Test-Path (Join-Path $ffDir "ffprobe.exe")))) {
     New-Item -ItemType Directory -Force -Path $ffDir | Out-Null
     $zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
     Write-Host "Baixando o FFmpeg (gyan.dev, build 'essentials' com NVENC)..." -ForegroundColor Cyan
-    Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
     try {
-        $expected = (Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256").Content.Trim().Split(" ")[0]
-        $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
-        if ($expected.ToLower() -ne $actual.ToLower()) { throw "SHA-256 do FFmpeg não confere." }
+        Invoke-WebRequest -UseBasicParsing -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+        $hashResponse = Invoke-WebRequest -UseBasicParsing -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256"
+        $expected = ([regex]::Match($hashResponse.Content, '(?i)\b[0-9a-f]{64}\b')).Value
+        if (-not $expected) { throw "O servidor não forneceu um SHA-256 válido." }
+        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+        if ($expected -ine $actual) { throw "SHA-256 do FFmpeg não confere. Download rejeitado." }
         Write-Host "SHA-256 do FFmpeg verificado." -ForegroundColor Green
-    } catch { Write-Warning "Não consegui verificar o SHA-256 do FFmpeg: $_" }
-    $tmp = Join-Path $env:TEMP "ffmpeg_extract"; if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-    Expand-Archive $zip -DestinationPath $tmp
-    $bin = Get-ChildItem $tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-    Copy-Item $bin.FullName $ffDir; Copy-Item (Join-Path $bin.DirectoryName "ffprobe.exe") $ffDir
+
+        # Valida os caminhos do ZIP antes de extrair (proteção contra Zip Slip/path traversal).
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+        try {
+            foreach ($entry in $archive.Entries) {
+                $dest = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP $entry.FullName))
+                $base = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP "ffmpeg_extract")) + [System.IO.Path]::DirectorySeparatorChar
+                if (-not $dest.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    throw "Caminho inseguro no ZIP do FFmpeg: $($entry.FullName)"
+                }
+            }
+        } finally { $archive.Dispose() }
+
+        $tmp = Join-Path $env:TEMP "ffmpeg_extract"
+        if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+        Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+        $bin = Get-ChildItem -LiteralPath $tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+        if (-not $bin) { throw "O ZIP não contém ffmpeg.exe." }
+        $probe = Join-Path $bin.DirectoryName "ffprobe.exe"
+        if (-not (Test-Path -LiteralPath $probe)) { throw "O ZIP não contém ffprobe.exe junto ao ffmpeg.exe." }
+        Copy-Item -LiteralPath $bin.FullName -Destination $ffDir -Force
+        Copy-Item -LiteralPath $probe -Destination $ffDir -Force
+    } catch {
+        if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+        throw "Download/validação/extração do FFmpeg falhou. Build interrompido: $_"
+    }
     foreach ($lic in (Get-ChildItem $tmp -Recurse -Include "LICENSE*","README*" | Select-Object -First 2)) { Copy-Item $lic.FullName $ffDir }
 }
 
@@ -61,8 +85,10 @@ Copy-Item (Join-Path $ffDir "*") (Join-Path $app "ffmpeg") -Recurse -Force
 
 # 5) Verificação do que foi gerado
 & (Join-Path $app "AIAutoEditor.exe") --version
+if ($LASTEXITCODE -ne 0) { throw "O executável não iniciou corretamente (--version)." }
 Write-Host "Autoteste do executável (gera relatório em %APPDATA%\AIAutoEditor\logs\autoteste_relatorio.txt)..." -ForegroundColor Cyan
-& (Join-Path $app "AIAutoEditor.exe") --selftest | Select-Object -Last 6
+& (Join-Path $app "AIAutoEditor.exe") --selftest
+if ($LASTEXITCODE -ne 0) { throw "O autoteste do executável falhou (código $LASTEXITCODE). O pacote não será criado." }
 
 # 6) Pacote portátil e instalador
 $zipOut = Join-Path $root "dist\AIAutoEditor-portatil-$version.zip"
