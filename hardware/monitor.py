@@ -1,6 +1,7 @@
 """Telemetria REAL em segundo plano. Sensor indisponível = None (a interface mostra “—”): nada é inventado."""
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from dataclasses import dataclass
@@ -8,6 +9,8 @@ from dataclasses import dataclass
 import psutil
 
 from hardware.detect import query_nvidia_smi
+
+log = logging.getLogger("aae.monitor")
 
 
 @dataclass
@@ -104,6 +107,11 @@ class SystemMonitor:
 
     def stop(self) -> None:
         self._stop.set()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=5.0)
+            if thread.is_alive():
+                log.error("thread de telemetria não encerrou dentro de 5 segundos")
 
     def add_listener(self, fn) -> None:
         self._listeners.append(fn)
@@ -138,5 +146,5 @@ class SystemMonitor:
                 for fn in list(self._listeners):
                     fn(self._latest)
             except Exception:
-                pass
+                log.exception("falha ao atualizar a telemetria")
             self._stop.wait(self.interval)
