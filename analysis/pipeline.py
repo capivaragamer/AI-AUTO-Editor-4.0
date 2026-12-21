@@ -31,7 +31,7 @@ from editor.model import MediaRef, Moment
 from hardware.tuning import Governor, Profile
 
 log = logging.getLogger("aae.analysis")
-ANALYSIS_VERSION = 6
+ANALYSIS_VERSION = 7
 Progress = Callable[[float, str], None]
 
 
@@ -83,8 +83,34 @@ class AnalysisPipeline:
         self.object_refiner = object_refiner
 
     # ---------------------------------------------------------------- cache
+    def _feature_signature(self) -> dict:
+        """Descreve as opções/modelos que alteram os sinais guardados no cache.
+
+        Sem esta assinatura, desativar/trocar o BEATs podia continuar usando
+        probabilidades antigas, porque o cache era validado apenas pela mídia.
+        """
+        backend = self.beats_backend
+        if backend is None:
+            beats = {"enabled": False}
+        else:
+            identity = getattr(backend, "cache_identity", None)
+            if callable(identity):
+                backend_id = identity()
+            else:
+                backend_id = {"backend": f"{type(backend).__module__}.{type(backend).__qualname__}"}
+            beats = {"enabled": True, "identity": backend_id}
+        return {
+            "analysis_version": ANALYSIS_VERSION,
+            "beats": beats,
+            "scene_detector": bool(getattr(self.ai, "scene_detector_enabled", False)),
+        }
+
     def _meta_ok(self, meta: dict, media: MediaRef) -> bool:
-        return meta.get("version") == ANALYSIS_VERSION and abs(meta.get("duration", -1) - media.duration) < 0.5
+        return (
+            meta.get("version") == ANALYSIS_VERSION
+            and abs(meta.get("duration", -1) - media.duration) < 0.5
+            and meta.get("feature_signature") == self._feature_signature()
+        )
 
     def _load_features(self, media: MediaRef):
         f = self.cache.analysis(media.fingerprint)
@@ -107,7 +133,13 @@ class AnalysisPipeline:
 
     def _save_features(self, media: MediaRef, a: AudioFeatures | None, v: VisualFeatures | None) -> None:
         arrs: dict[str, np.ndarray] = {}
-        meta = {"version": ANALYSIS_VERSION, "duration": media.duration, "has_audio": a is not None, "has_visual": v is not None}
+        meta = {
+            "version": ANALYSIS_VERSION,
+            "duration": media.duration,
+            "has_audio": a is not None,
+            "has_visual": v is not None,
+            "feature_signature": self._feature_signature(),
+        }
         if a is not None:
             arrs.update({f"a_{k}": x for k, x in a.arrays.items()})
             meta.update(a_duration=a.duration, a_n=a.n)
