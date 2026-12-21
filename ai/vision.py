@@ -92,6 +92,45 @@ class VisionRefiner:
                 valid_times.append(stamp)
         return files, valid_times
 
+    @staticmethod
+    def _select_candidates(moments: list[Moment], limit: int) -> list[Moment]:
+        """Reserva parte do orçamento visual para eventos fortes que a pontuação pode não explicar.
+
+        A revisão continua limitada para proteger tempo e VRAM: aproximadamente 1/3
+        para erros/eventos com evidência específica e o restante para casos ambíguos.
+        """
+        eligible = [m for m in moments if m.user_status != "discarded"]
+        target_categories = {"erro", "combate", "acao", "inesperado", "tensao"}
+        evidence_terms = (
+            "colisão", "capot", "veículo", "carro", "aeronave", "avião",
+            "queda", "morte", "kill", "acidente", "impacto",
+        )
+
+        def has_target_evidence(moment: Moment) -> bool:
+            text = " ".join([
+                str(moment.reason or ""),
+                str(moment.event_type or ""),
+                *[str(x) for x in moment.audio_evidence],
+                *[str(x) for x in moment.visual_evidence],
+            ]).casefold()
+            return any(term in text for term in evidence_terms)
+
+        targeted = [m for m in eligible if m.category in target_categories or has_target_evidence(m)]
+        ambiguous = [m for m in eligible if 22 <= m.score <= 82 and m not in targeted]
+        targeted.sort(key=lambda m: (
+            0 if m.category == "erro" else 1 if has_target_evidence(m) else 2,
+            -m.score,
+        ))
+        ambiguous.sort(key=lambda m: abs(m.score - 52))
+
+        limit = max(1, int(limit))
+        target_budget = min(len(targeted), max(1, limit // 3))
+        selected = targeted[:target_budget]
+        selected.extend(ambiguous[:max(0, limit - len(selected))])
+        if len(selected) < limit:
+            selected.extend(targeted[target_budget:target_budget + (limit - len(selected))])
+        return selected[:limit]
+
     def refine(self, media: MediaRef, moments: list[Moment], cache: CacheManager,
                token: CancelToken | None = None, progress: Callable[[float], None] | None = None) -> VisionStats:
         stats = VisionStats()
@@ -102,11 +141,9 @@ class VisionRefiner:
             stats.skipped_reason = f"O modelo visual {self.client.model} não está instalado."
             return stats
 
-        # Evita rever momentos já muito óbvios; a visão é uma segunda opinião
-        # para casos medianos ou com sinais conflitantes.
-        candidates = [m for m in moments if 22 <= m.score <= 82 and m.user_status != "discarded"]
-        candidates.sort(key=lambda m: abs(m.score - 52))
-        candidates = candidates[:self.max_moments]
+        # Reserva chamadas para eventos fortes (erros/acidentes/veículos/aeronaves)
+        # e usa o restante para casos ambíguos. O limite mantém VRAM e tempo previsíveis.
+        candidates = self._select_candidates(moments, self.max_moments)
         if not candidates:
             stats.skipped_reason = "Nenhum momento ambíguo para revisão visual."
             return stats
