@@ -73,6 +73,9 @@ class Services(QObject):
 
     # ------------------------------------------------------------------ projeto
     def attach_project(self, p) -> None:
+        # Workers tied to the old project must not apply results to the replacement.
+        for group in ("analysis", "montage", "import", "prepare"):
+            self.ctx.tasks.cancel_group(group)
         if self._unsub:
             self._unsub()
         self._unsub = p.subscribe(self._on_cs)
