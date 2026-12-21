@@ -72,6 +72,7 @@ class PreviewController(QObject):
         self.compositor = Compositor(self.ctx.project, self.frames, self.ctx.cache)
         self.renderer.comp = self.compositor
         self.audio = PreviewAudio(self.ctx.project, self.ctx.cache, self.ctx.pcm, self.ctx.settings.audio, self._on_audio_thread)
+        self._audio_rev = -1
         self.position = 0.0
         self.on_model_changed()
 
@@ -83,6 +84,7 @@ class PreviewController(QObject):
         if was:
             self.pause()
         self.renderer.invalidate(self.ctx.project.revision)
+        self._audio_rev = -1
         self.audio.mark_dirty()
         self.position = min(self.position, max(self.ctx.project.video_end_time(), 0.0))
         self.request_frame()
