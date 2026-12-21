@@ -148,9 +148,20 @@ class MomentsPanel(QWidget):
         self.b_drop.clicked.connect(lambda: self._set_status("discarded"))
         self.b_prev.clicked.connect(self._preview)
         services.bridge.taskChanged.connect(self._task_changed)
+        services.bridge.projectChanged.connect(self._project_changed)
         self.refresh_media()
 
     # ------------------------------------------------------------------ vídeos e análise
+    def _project_changed(self, _change) -> None:
+        if self._task is not None:
+            self.ctx.tasks.cancel(self._task.id)
+        self._task = None
+        self._queue.clear()
+        self.b_cancel.hide()
+        self.title.setText("Projeto alterado")
+        self.sub.setText("Selecione um vídeo para analisar neste projeto.")
+        self.refresh_media()
+
     def refresh_media(self) -> None:
         cur = self.pick.currentData()
         self.pick.blockSignals(True)
@@ -171,8 +182,8 @@ class MomentsPanel(QWidget):
             self.start_analysis(mid, force)
 
     def start_analysis(self, media_id: str, force: bool = False, then_generate: bool = False) -> None:
-        ctx = self.ctx
-        m = ctx.project.media.get(media_id)
+        ctx, target = self.ctx, self.ctx.project
+        m = target.media.get(media_id)
         if not m:
             return
         if self._task is not None:
@@ -187,8 +198,17 @@ class MomentsPanel(QWidget):
         self.b_cancel.show()
         self.b_analyze.setEnabled(False)
         self.b_force.setEnabled(False)
+        def done(report):
+            if ctx.project is not target:
+                return
+            self._done(media_id, report, then_generate, target)
+
+        def failed(message):
+            if ctx.project is target:
+                self._failed(message)
+
         info = self.sv.run(f"Analisando {m.name}", lambda tok, pg: ctx.analyze_worker(m, tok, pg, use_cache=not force),
-                           lambda rep: self._done(media_id, rep, then_generate), self._failed, group="analysis")
+                           done, failed, group="analysis")
         self._task = info
 
     def _task_changed(self, info: TaskInfo) -> None:
@@ -220,7 +240,9 @@ class MomentsPanel(QWidget):
             if mid in self.ctx.project.media:
                 self.start_analysis(mid, force, gen)
 
-    def _done(self, media_id: str, report, then_generate: bool) -> None:
+    def _done(self, media_id: str, report, then_generate: bool, target=None) -> None:
+        if target is not None and self.ctx.project is not target:
+            return
         self._task = None
         self.b_cancel.hide()
         self.ctx.apply_analysis(media_id, report)
