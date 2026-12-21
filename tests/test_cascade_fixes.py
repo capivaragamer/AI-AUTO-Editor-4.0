@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import tempfile
+import threading
+import time
 import unittest
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +16,7 @@ from app.tasks import CancelToken
 from cache.manager import CacheManager, KINDS
 from editor.model import MediaRef, Project
 from history.store import UsageHistory
+from media.pcm import PcmCache
 from projects.autosave import AutoSaver
 from render.exporter import Exporter
 
@@ -80,6 +84,32 @@ class CascadeReliabilityTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "NVENC"):
             exporter._render_all(plans, enc, None, self.tmp, token, lambda *_: None, 20)
         self.assertFalse(token.cancelled, "falha interna de NVENC não pode cancelar o token que será reutilizado pela CPU")
+
+    def test_pcm_generation_is_serialized_when_prepare_and_export_request_same_source(self):
+        cache = CacheManager(self.tmp / "cache")
+        pcm = PcmCache(cache)
+        media = MediaRef(id="m1", path="same-source.mp4", duration=1.0, has_audio=True, fingerprint="same-fp")
+        guard = threading.Lock()
+        active = 0
+        maximum = 0
+
+        def fake_ffmpeg(args, total_seconds, token=None, progress=None, low_priority=False):
+            nonlocal active, maximum
+            with guard:
+                active += 1
+                maximum = max(maximum, active)
+            time.sleep(0.05)
+            Path(args[-1]).write_bytes(np.zeros(48000 * 4, dtype="<i2").tobytes())
+            with guard:
+                active -= 1
+
+        with patch("media.pcm.ff.run_with_progress", side_effect=fake_ffmpeg):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(lambda _: pcm.ensure(media), range(2)))
+        self.assertEqual(maximum, 1, "biblioteca e exportação não podem sobrescrever o mesmo PCM em paralelo")
+        self.assertTrue(pcm.ready(media))
+        self.assertEqual(float(np.abs(pcm.slice(media, 0.0, 10)).max()), 0.0)
+        pcm.close()
 
     def test_visual_motion_without_combat_evidence_is_not_action(self):
         n = 40
