@@ -49,6 +49,7 @@ class MediaLibrary:
             asset_id=asset_id, path=resolved, kind=kind,
             duration_seconds=info.duration_seconds,
             width=info.width, height=info.height, fps=info.fps,
+            has_audio=info.has_audio,
         )
         self._assets[asset_id] = asset
         return asset, True

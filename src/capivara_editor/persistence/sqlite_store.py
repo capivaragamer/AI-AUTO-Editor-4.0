@@ -12,7 +12,7 @@ from capivara_editor.core.project import Clip, Project, Track, TrackKind
 class ProjectStore:
     """SQLite store for projects and imported local media; writes are transactional."""
 
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
 
     def __init__(self, database: Path) -> None:
         self.database = Path(database)
@@ -29,8 +29,11 @@ class ProjectStore:
             if "saved_at" not in columns:
                 connection.execute("ALTER TABLE projects ADD COLUMN saved_at REAL NOT NULL DEFAULT 0")
             connection.execute(
-                "CREATE TABLE IF NOT EXISTS media_assets (asset_id TEXT PRIMARY KEY, path TEXT NOT NULL, kind TEXT NOT NULL, duration REAL, width INTEGER, height INTEGER, fps REAL)"
+                "CREATE TABLE IF NOT EXISTS media_assets (asset_id TEXT PRIMARY KEY, path TEXT NOT NULL, kind TEXT NOT NULL, duration REAL, width INTEGER, height INTEGER, fps REAL, has_audio INTEGER NOT NULL DEFAULT 0)"
             )
+            asset_columns = {row[1] for row in connection.execute("PRAGMA table_info(media_assets)")}
+            if "has_audio" not in asset_columns:
+                connection.execute("ALTER TABLE media_assets ADD COLUMN has_audio INTEGER NOT NULL DEFAULT 0")
             connection.execute(
                 "INSERT OR REPLACE INTO metadata(key, value) VALUES('schema_version', ?)",
                 (str(self.SCHEMA_VERSION),),
@@ -112,24 +115,25 @@ class ProjectStore:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                "INSERT INTO media_assets(asset_id, path, kind, duration, width, height, fps) "
-                "VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(asset_id) DO UPDATE SET "
+                "INSERT INTO media_assets(asset_id, path, kind, duration, width, height, fps, has_audio) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(asset_id) DO UPDATE SET "
                 "path=excluded.path, kind=excluded.kind, duration=excluded.duration, "
-                "width=excluded.width, height=excluded.height, fps=excluded.fps",
+                "width=excluded.width, height=excluded.height, fps=excluded.fps, has_audio=excluded.has_audio",
                 (asset.asset_id, str(asset.path), asset.kind.value, asset.duration_seconds,
-                 asset.width, asset.height, asset.fps),
+                 asset.width, asset.height, asset.fps, int(asset.has_audio)),
             )
 
     def list_assets(self) -> tuple[MediaAsset, ...]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT asset_id, path, kind, duration, width, height, fps "
+                "SELECT asset_id, path, kind, duration, width, height, fps, has_audio "
                 "FROM media_assets ORDER BY path COLLATE NOCASE"
             ).fetchall()
         return tuple(
             MediaAsset(
                 asset_id=row[0], path=Path(row[1]), kind=MediaKind(row[2]),
                 duration_seconds=row[3], width=row[4], height=row[5], fps=row[6],
+                has_audio=bool(row[7]),
             )
             for row in rows
         )

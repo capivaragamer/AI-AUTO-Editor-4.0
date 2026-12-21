@@ -104,8 +104,8 @@ class FFmpegExporter:
             raise ValueError(f"encoder nao suportado: {codec}")
         video_clips = [
             (track, clip) for track in project.tracks
-            if track.kind in {TrackKind.VIDEO, TrackKind.OVERLAY}
-            for clip in track.clips
+            if track.kind in {TrackKind.VIDEO, TrackKind.OVERLAY} and not track.muted
+            for clip in track.clips if not clip.muted
         ]
         audio_clips = [
             (track, clip) for track in project.tracks if track.kind is TrackKind.AUDIO
@@ -115,20 +115,26 @@ class FFmpegExporter:
             raise ExportError("nao ha clipes de video na timeline")
 
         ordered_inputs: list[tuple[Clip, MediaAsset, bool]] = []
+        audio_indexes: list[tuple[int, Clip]] = []
         for track, clip in video_clips:
             asset = assets.get(clip.asset_id)
             if asset is None or not asset.path.is_file():
                 raise ExportError(f"arquivo de video ausente: {clip.asset_id}")
             if asset.kind is MediaKind.AUDIO:
                 raise ExportError(f"arquivo de audio usado em faixa de video: {asset.path}")
+            input_index = len(ordered_inputs)
             ordered_inputs.append((clip, asset, False))
+            if asset.has_audio:
+                audio_indexes.append((input_index, clip))
         for track, clip in audio_clips:
             asset = assets.get(clip.asset_id)
             if asset is None or not asset.path.is_file():
                 raise ExportError(f"arquivo de audio ausente: {clip.asset_id}")
             if asset.kind is not MediaKind.AUDIO:
                 raise ExportError(f"arquivo nao e audio na faixa de audio: {asset.path}")
+            input_index = len(ordered_inputs)
             ordered_inputs.append((clip, asset, True))
+            audio_indexes.append((input_index, clip))
 
         args = [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
         for _, asset, _ in ordered_inputs:
@@ -157,9 +163,6 @@ class FFmpegExporter:
             current = next_base
 
         args.extend(["-filter_complex", ";".join(filters), "-map", f"[{current}]"])
-        audio_indexes = [
-            (index, clip) for index, (clip, _, is_audio) in enumerate(ordered_inputs) if is_audio
-        ]
         if audio_indexes:
             audio_filters = []
             labels = []

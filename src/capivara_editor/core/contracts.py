@@ -20,6 +20,7 @@ class MediaAsset:
     width: int | None = None
     height: int | None = None
     fps: float | None = None
+    has_audio: bool = False
 
     def __post_init__(self) -> None:
         if not self.asset_id.strip():
