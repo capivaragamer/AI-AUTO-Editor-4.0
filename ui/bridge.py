@@ -111,7 +111,17 @@ class Services(QObject):
             return ctx.prepare_media_worker(media, token, progress)
 
         def done(info):
-            ctx.apply_prepared(info)
-            self.mediaPrepared.emit(media.id)
+            try:
+                ctx.apply_prepared(info)
+                self.mediaPrepared.emit(media.id)
+            except Exception:
+                self._prep_requested.discard(media.id)
+                log.exception("falha ao aplicar mídia preparada: %s", media.name)
+                raise
 
-        self.run(f"Preparando {media.name}", worker, done, lambda m: self.toast("warn", f"Não consegui preparar {media.name}: {m}"), group="prepare")
+        def failed(message):
+            # Uma falha não pode bloquear novas tentativas durante toda a sessão.
+            self._prep_requested.discard(media.id)
+            self.toast("warn", f"Não consegui preparar {media.name}: {message}")
+
+        self.run(f"Preparando {media.name}", worker, done, failed, group="prepare")
