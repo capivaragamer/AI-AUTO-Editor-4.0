@@ -61,3 +61,16 @@ Nenhuma nova execucao de CI/build e declarada por este checkpoint.
 
 PROTOCOLO DE CHECKPOINT CONTINUO
 Este e o unico TXT de checkpoint desta area. NAO criar um arquivo por funcao. Antes de implementar uma funcao, definir aqui sua base/contrato. Depois de implementar e testar cada funcao, acrescentar uma entrada datada neste mesmo arquivo com: nome/ID, objetivo, arquivos alterados, contrato, dependencias/consumidores, testes e comandos, resultado/evidencia, commit SHA, estado (IMPLEMENTADO/TESTADO/INTEGRADO/VALIDADO) e proximo passo. Se uma funcao falhar, registrar a falha e o ultimo estado valido; nao apagar o historico. O usuario pode alterar requisitos e progresso diretamente neste TXT, e essas alteracoes passam a ser a referencia para esta area.
+
+
+================================================================
+CHECKPOINT 2026-12-20 — CI DA BRANCH DE RECONSTRUCAO
+ID: BUILD-CI-001
+Estado: WORKFLOW CRIADO; EXECUCAO NAO CONFIRMADA.
+
+Arquivo: .github/workflows/rebuild-windows-tests.yml
+Objetivo: executar compileall e unittest discover em Windows + Python 3.12 + FFmpeg para pushes e pull requests da branch rebuild/full-architecture.
+O log unit-tests.log deve ser publicado mesmo quando os testes falharem.
+Commit do workflow: e013491071fc8fdfab10a1999f25849d633204f3.
+Evidencia: branch HEAD consultada e workflow file presente; endpoint de Actions retornou total_count=0 na consulta feita.
+Nao declarar testes aprovados. Investigar por que o evento nao gerou run ou aguardar proximo push elegivel.
