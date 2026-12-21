@@ -57,6 +57,15 @@ class PreviewWidget(QWidget):
         self.status_label.setText(resolved.name)
         self.position_slider.setValue(0)
 
+    def clear_media(self) -> None:
+        self.player.stop()
+        self.player.setSource(QUrl())
+        self._current_path = None
+        self._pending_seek_ms = None
+        self.position_slider.setValue(0)
+        self.position_slider.setRange(0, 0)
+        self.status_label.setText("Nenhuma mídia carregada")
+
     def seek(self, milliseconds: int) -> None:
         target = max(0, milliseconds)
         duration = self.player.duration()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import tempfile
 import threading
 from uuid import uuid4
 
@@ -35,6 +36,8 @@ class MainWindow(QMainWindow):
         self._export_thread: QThread | None = None
         self._export_worker: ExportWorker | None = None
         self._export_cancel = threading.Event()
+        self._render_mode = "export"
+        self._timeline_preview_active = False
         restored = project or self.store.load_latest()
         self.editor = Editor(restored or Project(
             "Novo projeto",
@@ -66,13 +69,14 @@ class MainWindow(QMainWindow):
         self.undo_button = QPushButton("Desfazer")
         self.redo_button = QPushButton("Refazer")
         self.save_button = QPushButton("Salvar projeto")
+        self.preview_timeline_button = QPushButton("Pré-visualizar timeline")
         self.export_button = QPushButton("Exportar MP4")
         self.cancel_export_button = QPushButton("Cancelar exportação")
         self.cancel_export_button.setEnabled(False)
         self.status_label = QLabel("Pronto")
         for button in (self.import_button, self.add_button, self.split_button,
                        self.undo_button, self.redo_button, self.save_button,
-                       self.export_button, self.cancel_export_button):
+                       self.preview_timeline_button, self.export_button, self.cancel_export_button):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         toolbar.addWidget(self.status_label)
@@ -109,6 +113,7 @@ class MainWindow(QMainWindow):
         self.undo_button.clicked.connect(self._undo)
         self.redo_button.clicked.connect(self._redo)
         self.save_button.clicked.connect(self._save_project)
+        self.preview_timeline_button.clicked.connect(self._start_timeline_preview)
         self.export_button.clicked.connect(self._start_export)
         self.cancel_export_button.clicked.connect(self._cancel_export)
         self.media_list.itemDoubleClicked.connect(self._preview_selected_media)
@@ -145,6 +150,7 @@ class MainWindow(QMainWindow):
         self.media_list.addItem(item)
 
     def _preview_selected_media(self, item) -> None:
+        self._timeline_preview_active = False
         try:
             asset_id = item.data(Qt.ItemDataRole.UserRole)
             asset = next(a for a in self.store.list_assets() if a.asset_id == asset_id)
@@ -153,6 +159,7 @@ class MainWindow(QMainWindow):
             self.status_label.setText(f"Preview indisponível: {exc}")
 
     def _preview_selected_clip(self, track_id: str, clip_id: str) -> None:
+        self._timeline_preview_active = False
         try:
             track = self.editor.project.track(track_id)
             clip = next(item for item in track.clips if item.clip_id == clip_id)
@@ -164,6 +171,9 @@ class MainWindow(QMainWindow):
 
     def _on_playhead_changed(self, position: float) -> None:
         self.status_label.setText(f"Playhead: {position:.2f}s")
+        if self._timeline_preview_active:
+            self.preview.seek(round(position * 1000))
+            return
         selected = self.timeline.selected_clip
         candidates = []
         if selected is not None:
@@ -196,6 +206,17 @@ class MainWindow(QMainWindow):
                         self.status_label.setText(f"Preview indisponível: {exc}")
                 return
 
+    def _start_timeline_preview(self) -> None:
+        if self._export_thread is not None and self._export_thread.isRunning():
+            return
+        preview_dir = Path(tempfile.gettempdir()) / "CapivaraAIEditor" / "previews"
+        output = preview_dir / f"timeline-{uuid4().hex}.mp4"
+        settings = ExportSettings(
+            output, width=960, height=540, fps=30,
+            video_codec="auto", quality=30, preset="fast",
+        )
+        self._start_background_render(settings, mode="preview")
+
     def _start_export(self) -> None:
         if self._export_thread is not None and self._export_thread.isRunning():
             return
@@ -207,9 +228,13 @@ class MainWindow(QMainWindow):
             return
         if not output.lower().endswith(".mp4"):
             output += ".mp4"
-        assets = {asset.asset_id: asset for asset in self.store.list_assets()}
         settings = ExportSettings(Path(output), width=1920, height=1080, fps=60)
+        self._start_background_render(settings, mode="export")
+
+    def _start_background_render(self, settings: ExportSettings, mode: str) -> None:
+        assets = {asset.asset_id: asset for asset in self.store.list_assets()}
         self._export_cancel.clear()
+        self._render_mode = mode
         thread = QThread(self)
         worker = ExportWorker(self.editor.project, assets, settings, self._export_cancel)
         worker.moveToThread(thread)
@@ -223,9 +248,12 @@ class MainWindow(QMainWindow):
         thread.finished.connect(self._export_thread_finished)
         self._export_thread = thread
         self._export_worker = worker
+        self.preview_timeline_button.setEnabled(False)
         self.export_button.setEnabled(False)
         self.cancel_export_button.setEnabled(True)
-        self.status_label.setText("Preparando exportação…")
+        self.status_label.setText(
+            "Gerando prévia da timeline…" if mode == "preview" else "Preparando exportação…"
+        )
         thread.start()
 
     def _cancel_export(self) -> None:
@@ -235,6 +263,19 @@ class MainWindow(QMainWindow):
 
     def _export_succeeded(self, result: ExportResult) -> None:
         encoder = "NVENC" if result.used_nvenc else "CPU (libx264)"
+        if self._render_mode == "preview":
+            try:
+                self.preview.load_media(result.output)
+                self._timeline_preview_active = True
+                self.preview.seek(round(self.timeline.playhead * 1000))
+                self.preview.player.play()
+                self.status_label.setText(
+                    f"Prévia pronta · {encoder} · {result.duration_seconds:.1f}s"
+                )
+            except Exception as exc:
+                self._timeline_preview_active = False
+                self.status_label.setText(f"Falha ao abrir prévia: {exc}")
+            return
         self.status_label.setText(
             f"Exportado: {result.output.name} · {encoder} · {result.duration_seconds:.1f}s"
         )
@@ -243,6 +284,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(f"Exportação não concluída: {message}")
 
     def _export_thread_finished(self) -> None:
+        self.preview_timeline_button.setEnabled(True)
         self.export_button.setEnabled(True)
         self.cancel_export_button.setEnabled(False)
         self._export_worker = None
@@ -331,5 +373,8 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Falha ao salvar projeto", str(exc))
 
     def _refresh_timeline(self) -> None:
+        if self._timeline_preview_active:
+            self.preview.clear_media()
+            self._timeline_preview_active = False
         self.timeline.set_project(self.editor.project)
         self.timeline.update()
