@@ -85,6 +85,8 @@ def decode_segment(path: str, src_start: float, src_len: float, speed: float, sr
     # SEEK HÍBRIDO: o seek de entrada puro (-ss antes do -i) faz o decodificador AAC/MP3 partir "a frio" e altera levemente
     # as amostras (medido: erro até ~0,1 e ganho 0,996). Saltamos rápido até PREROLL s antes e descartamos com precisão
     # depois do -i: o resultado fica IDÊNTICO, amostra por amostra, à decodificação completa do arquivo.
+    if token:
+        token.check()
     start = max(0.0, src_start)
     pre = min(PREROLL_S, start)
     args = ["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start - pre:.6f}", "-i", path,
@@ -114,6 +116,8 @@ def decode_segment(path: str, src_start: float, src_len: float, speed: float, sr
 def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int, token: CancelToken | None = None) -> np.ndarray:
     """Muda a velocidade preservando o tom (atempo) a partir de amostras já decodificadas (pipe para o FFmpeg)."""
     import threading
+    if token:
+        token.check()
     proc = ff.popen(["ffmpeg", "-v", "error", "-nostdin", "-f", "f32le", "-ar", str(sr), "-ac", "2", "-i", "pipe:0",
                      "-af", _atempo_chain(speed), "-f", "f32le", "pipe:1"], stdin=True, bufsize=1 << 20)
     err = ff.drain_stderr(proc)
@@ -132,8 +136,6 @@ def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int, token: Cance
             except OSError:
                 pass
 
-    if token:
-        token.check()
     threading.Thread(target=feed, daemon=True).start()
     try:
         raw = proc.stdout.read()
