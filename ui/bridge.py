@@ -20,17 +20,24 @@ class Bridge(QObject):
 
     def __init__(self) -> None:
         super().__init__()
+        self._closing = False
         self.call.connect(self._run)
+
+    def begin_shutdown(self) -> None:
+        self._closing = True
 
     @Slot(object)
     def _run(self, fn) -> None:
+        if self._closing:
+            return
         try:
             fn()
         except Exception:
             log.exception("erro numa chamada da interface")
 
     def in_main(self, fn: Callable[[], None]) -> None:
-        self.call.emit(fn)
+        if not self._closing:
+            self.call.emit(fn)
 
 
 class Services(QObject):
@@ -50,10 +57,19 @@ class Services(QObject):
         self._unsub: Callable[[], None] | None = None
         self._pending = None
         self._scheduled = False
-        self._prep_requested: set[str] = set()
-        ctx.tasks.add_listener(lambda info: bridge.taskChanged.emit(info))
+        self._prep_requested: set[tuple[str, str]] = set()
+        self._closing = False
+        ctx.tasks.add_listener(self._task_changed)
         ctx.on_project_replaced(self.attach_project)
         self.attach_project(ctx.project)
+
+    def _task_changed(self, info: TaskInfo) -> None:
+        if not self._closing:
+            self.bridge.taskChanged.emit(info)
+
+    def begin_shutdown(self) -> None:
+        self._closing = True
+        self.bridge.begin_shutdown()
 
     # ------------------------------------------------------------------ projeto
     def attach_project(self, p) -> None:
@@ -87,7 +103,11 @@ class Services(QObject):
     def run(self, name: str, worker: Callable[[CancelToken, Callable[[float, str], None]], object],
             on_done: Callable[[object], None] | None = None, on_error: Callable[[str], None] | None = None, group: str = "") -> TaskInfo:
         def finished(info: TaskInfo) -> None:
+            if self._closing:
+                return
             def ui() -> None:
+                if self._closing:
+                    return
                 if info.state == "done":
                     if on_done:
                         on_done(info.result)
@@ -102,26 +122,31 @@ class Services(QObject):
     # ------------------------------------------------------------------ preparação de mídia em segundo plano
     def ensure_prepared(self, media) -> None:
         """Miniatura/waveform/proxy/PCM de uma mídia (uma vez por sessão)."""
-        if media.id in self._prep_requested:
+        target = self.ctx.project
+        key = (target.id, media.id)
+        if key in self._prep_requested:
             return
-        self._prep_requested.add(media.id)
+        self._prep_requested.add(key)
         ctx = self.ctx
 
         def worker(token, progress):
             return ctx.prepare_media_worker(media, token, progress)
 
         def done(info):
+            if ctx.project is not target:
+                self._prep_requested.discard(key)
+                return
             try:
-                ctx.apply_prepared(info)
+                ctx.apply_prepared(info, target)
                 self.mediaPrepared.emit(media.id)
             except Exception:
-                self._prep_requested.discard(media.id)
+                self._prep_requested.discard(key)
                 log.exception("falha ao aplicar mídia preparada: %s", media.name)
                 raise
 
         def failed(message):
             # Uma falha não pode bloquear novas tentativas durante toda a sessão.
-            self._prep_requested.discard(media.id)
+            self._prep_requested.discard(key)
             self.toast("warn", f"Não consegui preparar {media.name}: {message}")
 
         self.run(f"Preparando {media.name}", worker, done, failed, group="prepare")
