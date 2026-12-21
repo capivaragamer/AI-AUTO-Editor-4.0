@@ -2,43 +2,43 @@ AI AUTO EDITOR — CHECKPOINT CENTRAL CLEAN-ROOM
 Repositorio: capivaragamer/AI-AUTO-Editor-4.0
 Branch ativa: rebuild/clean-room
 Versao: 5.0.0.dev0
-HEAD registrado neste checkpoint: a4cdbe5f7d004ca06a3a261ccf306d186bb7ef06
+HEAD registrado: bca15df2ba9b0976f2633996feafdb03b28e168e
 
 DECISAO DE ARQUITETURA
-A implementacao antiga nao e base da nova versao. A branch clean-room foi criada com arvore de arquivos nova, sem os pacotes Python antigos. O historico anterior pode permanecer como ancestral Git, mas nenhum codigo antigo foi copiado/importado. A main so sera substituida quando a nova versao estiver integrada, validada e pronta para entrega.
+A implementacao antiga nao e base da nova versao. A branch clean-room possui uma arvore de codigo nova e nao importa nem copia os modulos Python antigos. O historico Git anterior permanece apenas como ancestral. A main sera substituida somente depois da integracao e validacao da nova versao.
 
 IMPLEMENTADO
 - CR-BOOT: pacote Python 3.12, PySide6 e CI Windows.
 - CR-DOMAIN: Project, Track, Clip e invariantes.
-- CR-EDIT: AddClip, RemoveClip, MoveClip, TrimClip, SplitClip, undo/redo atomico.
-- CR-TIMELINE: escala frame-accurate e widget Qt inicial com selecao, playhead, drag, trim e split.
-- CR-STORE: SQLite transacional, projetos e assets, restauracao do projeto salvo mais recente.
-- CR-MEDIA: ffprobe, importacao local, fingerprint BLAKE2b e deduplicacao.
-- CR-UI: biblioteca visual, timeline inicial, importar, inserir, salvar, desfazer/refazer.
-- CR-ANALYSIS: tipos de evidencia e fusao conservadora para combate, kill, explosao, aeronave, colisao e humor.
+- CR-EDIT: adicionar, remover, mover, aparar, dividir e undo/redo atomico.
+- CR-TIMELINE: escala temporal e widget Qt com selecao, playhead, drag, trim, split e seek sincronizado com o ponto selecionado.
+- CR-STORE: SQLite transacional, projetos/assets, restauracao do projeto mais recente e migracao de has_audio mantendo schema legado.
+- CR-MEDIA: ffprobe, fingerprint BLAKE2b, deduplicacao e persistencia de audio embutido no gameplay.
+- CR-PREVIEW: QMediaPlayer/QVideoWidget, audio, seek pendente; pre-render de timeline completa 960x540/30fps em background, com cancelamento.
+- CR-RENDER: grafo FFmpeg deterministico para varias faixas de video, lacunas pretas, trim, velocidade, audio embutido de gameplay e faixas de audio independentes; mixagem e limitador.
+- CR-EXPORT: MP4, NVENC com fallback libx264, worker QThread, cancelamento, ffprobe de verificacao, arquivo temporario e publicacao atomica.
+- CR-ANALYSIS: contratos de evidencia e fusao conservadora de combate, kill, explosao, aeronave, colisao e humor. Ainda nao existem extratores de IA reais.
 
-VALIDACAO REMOTA OBSERVADA
-- Run 50718279334: SUCCESS — fundacao inicial.
-- Run 50718593696: SUCCESS — dominio, edicao, persistencia, ffprobe.
-- Run 50718687928: SUCCESS — split/trim e geometria temporal.
-- Run 50718770650: SUCCESS — biblioteca local e SQLite.
-- Run 50718961554: SUCCESS — fusao de eventos.
-- Run 50719059386: SUCCESS — interface PySide6 e timeline inicial.
-- Run 50719151454: SUCCESS — restauracao da biblioteca.
-- Run 50719259530: EM ANDAMENTO no momento deste checkpoint — restauracao de projeto e testes correspondentes.
-- Run 50719369306: SUCCESS — documentação e checkpoint.
-- Run 50719449953: EM ANDAMENTO — preview Qt Multimedia.
-- Testes de drag/trim da timeline foram adicionados após o último run; aguardando execução no CI.
-CI remoto nao substitui validacao no PC fisico Windows/RTX 3070.
+VALIDACAO WINDOWS CI
+- Run 50719993228: SUCCESS — 40 testes; inclui exportacao FFmpeg real com video e audio sinteticos.
+- Run 50720243367: SUCCESS — 43 testes; inclui FFmpeg real e testes de interacao da timeline.
+- Run 50720384503: em andamento — preview completo da timeline.
+- Run 50720429237: em andamento — guard de versao durante preview e integracao UI.
+- Run 50719786051: FAILURE — 38 passaram, 1 falhou porque o worker consultava FFmpeg antes de rejeitar projeto vazio. Ordem corrigida; runs posteriores passaram.
+- CI remoto nao valida NVENC numa RTX 3070 real, drivers, codecs do material OBS nem desempenho do PC de destino.
 
 NAO IMPLEMENTADO / NAO DECLARAR PRONTO
-Preview Qt Multimedia foi implementado como painel inicial, mas codecs e sincronizacao real ainda precisam de validacao. Render/export, NVENC, extratores de IA, modelos instalados, montagem automatica final, anti-repeticao, instalador e validacao com gameplay real ainda nao estao implementados.
+- Backend Qt Multimedia reproduzindo todos os codecs reais no Windows.
+- Validacao NVENC fisica na RTX 3070.
+- Timeline avancada (multisselecao, zoom, ripple, transicoes, keyframes).
+- Extratores reais, downloads e adaptadores de BEATs/YOLO/ByteTrack/Qwen3-VL/Faster-Whisper/Silero VAD.
+- Montagem automatica final, anti-repeticao, instalador e executavel final.
 
 PROXIMAS ETAPAS
-1. Fechar CI da revisao atual e corrigir qualquer falha.
-2. Completar interacoes da timeline e testes de drag/trim/split.
-3. Construir preview sincronizado.
-4. Construir render plan e export FFmpeg verificavel; detectar NVENC e fallback.
-5. Implementar extratores audio/visao e adaptadores de modelos sob demanda.
-6. Implementar montagem automatica e avaliacao com clipes rotulados.
-7. Testar no Windows real e RTX 3070 antes de qualquer release/merge.
+1. Fechar CI da pre-visualizacao completa e corrigir qualquer falha.
+2. Melhorar timeline: zoom, scroll, multisselecao e controles de faixa.
+3. Validar preview Qt com arquivos reais e codecs distintos.
+4. Testar NVENC e fallback em hardware real.
+5. Implementar pipeline de analise de audio/video e adaptadores locais dos modelos.
+6. Construir montagem automatica editavel e historico anti-repeticao.
+7. Testar com gameplay real, gerar instalador e so entao substituir main.

@@ -6,26 +6,39 @@ Aplicativo local de edição de gameplays para Windows 11. Esta branch é uma re
 
 **Versão:** 5.0.0.dev0  
 **Branch:** `rebuild/clean-room`  
-**Estado:** núcleo de domínio, edição, persistência, ingestão de mídia, interface inicial e fusão de evidências implementados. Ainda não é um editor completo nem um executável.
+**Estado:** núcleo de domínio, edição, persistência, importação, timeline Qt, preview por renderização e motor de exportação estão implementados em nível inicial. Ainda não é um editor completo nem um executável.
 
 Já existe:
-- Projeto, faixas e clips imutáveis com validação de intervalos e sobreposições.
-- Operações de adicionar, mover, remover, aparar e dividir clips.
-- Undo/redo transacional por snapshots.
-- Timeline Qt inicial com seleção, playhead, arraste para mover e aparar, divisão e atalhos de undo/redo.
-- Painel inicial de preview com QMediaPlayer/QVideoWidget, áudio, seek e navegação para a origem do clipe selecionado (validação real de codecs pendente).
-- Importação local de áudio/vídeo com ffprobe, fingerprint de conteúdo e deduplicação.
-- Biblioteca de mídia e projetos persistidos em SQLite; restauração do projeto salvo mais recente.
-- Base de fusão multimodal conservadora para eventos de gameplay, sem classificar fala ou música genérica como ação e bloqueando falsos positivos fortes de loading/menu.
-- CI em Windows com Python 3.12, PySide6 real, compilação e pytest.
+- Projeto, faixas e clipes imutáveis com validação de intervalos e sobreposições.
+- Operações transacionais para adicionar, mover, remover, aparar e dividir clipes, com undo/redo.
+- Timeline Qt com seleção, playhead, drag para mover/aparar e atalhos.
+- Preview de clipe com QMediaPlayer, áudio, seek e seek pendente até o carregamento do arquivo.
+- Geração de prévia da timeline completa em baixa resolução, em segundo plano, com seek pelo playhead.
+- Importação local com ffprobe, fingerprint de conteúdo e deduplicação.
+- Persistência SQLite de projetos e biblioteca; migração para guardar se o vídeo possui áudio, mantendo compatibilidade com projetos e bancos anteriores.
+- Renderização FFmpeg com composição de faixas de vídeo, fundo preto em lacunas, recortes, velocidade, áudio original do gameplay e faixas de áudio adicionais.
+- Exportação MP4 em segundo plano, cancelável, com NVENC e fallback para libx264, verificação da saída e publicação atômica do arquivo.
+- Fusão conservadora de evidências para combate, kills, explosões, aeronaves, colisões e humor; música/fala genérica não bastam para classificar ação.
+- CI em Windows com Python 3.12, PySide6, FFmpeg, compilação e testes de integração com mídia gerada.
 
-Ainda falta:
-- Validação do preview Qt Multimedia com arquivos reais, codecs diferentes e sincronização de áudio/vídeo.
-- Render/export FFmpeg com NVENC e fallback, incluindo verificação de saída.
-- Timeline completa com multisseleção, zoom, scroll refinado, ripple, transições e edição avançada.
-- Extratores reais de áudio/visão, adaptadores e downloads dos modelos de IA.
-- Montagem automática baseada em evidências e histórico anti-repetição.
-- Avaliação com vídeos reais, testes no PC RTX 3070 e instalador Windows.
+## Validação observada
+
+- Run `50719993228`: 40 testes aprovados, incluindo exportação real FFmpeg com vídeo e áudio.
+- Run `50720243367`: 43 testes aprovados, incluindo integração FFmpeg e interações da timeline.
+- Runs `50720384503` e `50720429237`: validação das últimas alterações de prévia completa em andamento.
+- Um run anterior falhou em um teste do worker porque verificava FFmpeg antes de validar um projeto vazio. A ordem foi corrigida e os runs posteriores passaram.
+
+CI remoto não substitui o teste no PC real com Windows 11, RTX 3070 e os vídeos do usuário. A presença de NVENC no FFmpeg não comprova que a aceleração está funcionando no PC de destino.
+
+## Ainda falta
+
+- Validar reprodução real de diferentes codecs no backend Qt Multimedia do Windows.
+- Testar NVENC real na RTX 3070, medir uso de GPU/VRAM e validar fallback.
+- Timeline avançada: multisseleção, zoom, ripple, transições, keyframes e controles completos de faixas.
+- Extratores reais de áudio/visão e adaptadores dos modelos locais.
+- Download/gestão dos modelos e avaliação de compatibilidade com 8 GB de VRAM.
+- Montagem automática final, diversidade e histórico anti-repetição.
+- Testes com gameplays reais, instalador e executável Windows.
 
 ## Ambiente de desenvolvimento
 
