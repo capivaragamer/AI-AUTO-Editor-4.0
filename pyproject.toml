@@ -29,6 +29,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = ["integration: exercises real external media tools such as FFmpeg"]
 
 [tool.ruff]
 line-length = 100

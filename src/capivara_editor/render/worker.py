@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from capivara_editor.core.contracts import MediaAsset
 from capivara_editor.core.project import Project
-from capivara_editor.render.ffmpeg import ExportResult, ExportSettings, FFmpegExporter
+from capivara_editor.render.ffmpeg import ExportError, ExportResult, ExportSettings, FFmpegExporter
 
 
 class ExportWorker(QObject):
@@ -27,6 +27,14 @@ class ExportWorker(QObject):
     @Slot()
     def run(self) -> None:
         try:
+            if self.project.duration <= 0:
+                raise ExportError("projeto vazio: adicione clipes antes de exportar")
+            if not any(
+                track.kind.value in {"video", "overlay"} and not track.muted
+                and any(not clip.muted for clip in track.clips)
+                for track in self.project.tracks
+            ):
+                raise ExportError("nao ha clipes de video ativos na timeline")
             exporter = FFmpegExporter()
             result = exporter.export(
                 self.project, self.assets, self.settings,
