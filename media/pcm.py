@@ -114,6 +114,10 @@ class PcmCache:
 
     def close(self) -> None:
         with self._lock:
-            for mm in self._maps.values():
-                self._close_map(mm)
-            self._maps.clear()
+            keys = list(self._maps)
+        for key in keys:
+            with self._key_lock(key):
+                with self._lock:
+                    mm = self._maps.pop(key, None)
+                    if mm is not None:
+                        self._close_map(mm)
