@@ -42,7 +42,8 @@ def run(argv: list[str]) -> int:
     shots = home / "capturas"
     shots.mkdir(exist_ok=True)
     from app.version import APP_NAME, __version__
-    print(f"{APP_NAME} {__version__} — autoteste da interface\n")
+    if sys.stdout is not None:
+        print(f"{APP_NAME} {__version__} — autoteste da interface\n")
 
     def step(name: str, fn, skip_if_stub: bool = False):
         import PySide6
