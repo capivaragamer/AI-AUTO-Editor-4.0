@@ -202,14 +202,15 @@ class MontagePanel(QWidget):
             plan = ctx.plan_worker(ctx.montage_options(mode, allow_reuse=allow_reuse, seed=ctx.project.montage.generation + 1 if mode == "new_parts" else 0))
         finally:
             QApplication.restoreOverrideCursor()
-        if plan.needs_decision and not allow_reuse:
+        if plan.needs_decision and not allow_reuse and not silent:
             dlg = ReuseDecisionDialog(plan, self)
             if not dlg.exec():
                 return
             if dlg.choice == "reuse":
                 return self.generate(mode, True, silent)
         if not plan.segments:
-            QMessageBox.information(self, "Sem material", "Não encontrei partes que atendam às regras atuais. " + " ".join(plan.notes))
+            if not silent:
+                QMessageBox.information(self, "Sem material", "Não encontrei partes que atendam às regras atuais. " + " ".join(plan.notes))
             return
         ctx.apply_montage(plan)
         st = plan.stats()
