@@ -149,6 +149,10 @@ class AnalysisTests(Base):
         self.assertGreaterEqual(len(r2.moments), len(r1.moments))                    # mais sensível => pelo menos tantos momentos
 
     def test_with_whisper_text_improves_context_and_hallucinations_dropped(self):
+        # O teste anterior desativa o Whisper no objeto compartilhado da classe.
+        # Este cenário exige explicitamente o backend fake, sem depender da ordem.
+        self.addCleanup(setattr, self.ai, "whisper_enabled", self.ai.whisper_enabled)
+        self.ai.whisper_enabled = True
         FakeWhisper.calls = 0
         backend = FasterWhisperBackend("small", "cpu", "int8", "pt", model_factory=lambda *a: FakeWhisper())
         p = self.pipeline(backend)
