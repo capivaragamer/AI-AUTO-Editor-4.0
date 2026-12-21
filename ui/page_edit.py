@@ -127,10 +127,13 @@ class EditPage(QWidget):
         if not names:
             return
         self.ctx.settings.last_open_dir = str(Path(names[0]).parent)
-        ctx = self.ctx
+        ctx, target = self.ctx, self.ctx.project
 
         def done(res):
-            media = ctx.apply_import(res)
+            if ctx.project is not target:
+                self.sv.toast("warn", "O projeto foi trocado durante a importação. A mídia não foi adicionada para evitar misturar projetos; importe novamente no projeto desejado.")
+                return
+            media = ctx.apply_import(res, target)
             t = self.tl.ui.playhead
             for m in media:
                 if role and m.kind == "audio":
@@ -143,7 +146,7 @@ class EditPage(QWidget):
                 self.sv.ensure_prepared(m)
             self.media.refresh()
 
-        self.sv.run("Importando", lambda tok, pg: ctx.import_worker(names, tok, pg), done, lambda m: self.sv.toast("err", m), group="import")
+        self.sv.run("Importando", lambda tok, pg: ctx.import_worker(names, tok, pg, target), done, lambda m: self.sv.toast("err", m), group="import")
 
     # ------------------------------------------------------------------ ligações
     def _connect(self) -> None:
