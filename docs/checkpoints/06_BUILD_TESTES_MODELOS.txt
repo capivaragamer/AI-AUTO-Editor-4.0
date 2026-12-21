@@ -1,0 +1,59 @@
+CHECKPOINT — BUILD / TESTES / MODELOS / WINDOWS
+Projeto: AI Auto Editor 4.0
+Branch: rebuild/full-architecture
+Status inicial: PENDENTE DE VALIDACAO NESTA BRANCH.
+
+AMBIENTE ALVO CONHECIDO
+- Windows 11 Pro.
+- Python 3.12.
+- PySide6 / Qt6.
+- NVIDIA RTX 3070 8 GB.
+- FFmpeg e NVENC.
+- Build via PyInstaller e Inno Setup (confirmar arquivos/versoes atuais).
+O ambiente acima e o alvo informado anteriormente; cada teste deve registrar a maquina/versoes efetivamente usadas.
+
+REGRAS DE BUILD
+- Separar instalacao de dependencias, testes, PyInstaller, selftest Qt real, verificacao do executavel e instalador.
+- Logs incrementais, completos e publicados mesmo em falha.
+- Nao esconder erros de coleta/importacao com except Exception: pass.
+- Timeout individual por etapa, baseado em medicao e sem matar silenciosamente processos.
+- Preservar artefatos de diagnostico mesmo se selftest falhar.
+- Nao declarar build concluido apenas porque PyInstaller terminou.
+- Verificar tamanho, imports, recursos, modelos opcionais e FFmpeg empacotado.
+
+TESTES EM CAMADAS
+[ ] Lint/compilacao/imports.
+[ ] Testes unitarios.
+[ ] Testes de contrato entre subsistemas.
+[ ] Integracao com FFmpeg real.
+[ ] Qt real com QTest; stub nao conta como validacao Qt.
+[ ] Selftest da aplicacao.
+[ ] Build executavel Windows.
+[ ] Executavel --version e --selftest.
+[ ] Instalador/ZIP.
+[ ] Teste em maquina-alvo com GPU NVIDIA e drivers reais.
+
+MODELOS
+- Verificar nome, versao, hash, origem/licenca, caminho, tamanho e dependencias.
+- Verificar se pesos estao presentes e carregam de verdade.
+- Registrar dispositivo efetivo, VRAM antes/depois, latencia e fallback.
+- Download explicito; sem baixar pesos na inicializacao.
+- Nao chamar modelo de integrado se existir apenas configuracao, dependencia ou documentacao.
+
+RELATORIO DE CADA EXECUCAO
+- Commit SHA e branch:
+- Sistema operacional/build:
+- Python:
+- GPU/driver/CUDA:
+- FFmpeg:
+- Comando:
+- Inicio/fim/duracao:
+- Resultado por etapa:
+- Logs/artefatos:
+- Falhas:
+- Limitacoes:
+- Aprovado para qual nivel (unitario/integracao/Windows/GPU):
+- Proximo passo:
+
+ESTADO INICIAL
+Nenhuma nova execucao de CI/build e declarada por este checkpoint.
