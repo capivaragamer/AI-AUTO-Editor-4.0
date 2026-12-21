@@ -1,0 +1,9 @@
+BEATs source code vendored from https://github.com/microsoft/unilm/tree/master/beats
+Upstream files: BEATs.py, backbone.py, modules.py
+Upstream repository license: MIT (Microsoft Corporation).
+The BEATs.py/backbone.py imports were changed to package-relative imports.
+Upstream file blob references:
+BEATs.py: ca93e4260f6e4316b56e2ce2bf5953109f765cfe
+backbone.py: 89c91ee55e062be0ee1b61245b4b9056d2146d05
+modules.py: 7772b2d7448edca5ec2aa5fcd6278429b98e35a4
+LICENSE: ae241a567f3de21656c00c7b341a6f8701e405b3
