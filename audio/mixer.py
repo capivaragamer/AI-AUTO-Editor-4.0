@@ -103,20 +103,23 @@ def decode_segment(path: str, src_start: float, src_len: float, speed: float, sr
         proc.wait()
     if token:
         token.check()
-    if proc.returncode != 0 and not raw:
-        raise RuntimeError("falha ao decodificar áudio: " + bytes(err).decode("utf-8", "replace")[-300:])
+    if proc.returncode != 0:
+        raise RuntimeError("falha ao decodificar áudio: " + bytes(err).decode("utf-8", "replace")[-500:])
     x = np.frombuffer(raw[: len(raw) // 8 * 8], np.float32).reshape(-1, 2)
     if len(x) >= n_out:
         return x[:n_out]
     return np.concatenate([x, np.zeros((n_out - len(x), 2), np.float32)])
 
 
-def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int) -> np.ndarray:
+def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int, token: CancelToken | None = None) -> np.ndarray:
     """Muda a velocidade preservando o tom (atempo) a partir de amostras já decodificadas (pipe para o FFmpeg)."""
     import threading
     proc = ff.popen(["ffmpeg", "-v", "error", "-nostdin", "-f", "f32le", "-ar", str(sr), "-ac", "2", "-i", "pipe:0",
                      "-af", _atempo_chain(speed), "-f", "f32le", "pipe:1"], stdin=True, bufsize=1 << 20)
     err = ff.drain_stderr(proc)
+    if token:
+        token.on_cancel(lambda: proc.kill() if proc.poll() is None else None)
+        token.check()
     data = np.ascontiguousarray(x, np.float32).tobytes()
 
     def feed():
@@ -131,9 +134,16 @@ def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int) -> np.ndarra
                 pass
 
     threading.Thread(target=feed, daemon=True).start()
-    raw = proc.stdout.read()
-    proc.stdout.close()
-    proc.wait()
+    try:
+        raw = proc.stdout.read()
+    finally:
+        proc.stdout.close()
+        if proc.poll() is None:
+            proc.wait()
+    if token:
+        token.check()
+    if proc.returncode != 0:
+        raise RuntimeError("falha ao alterar velocidade do áudio: " + bytes(err).decode("utf-8", "replace")[-500:])
     y = np.frombuffer(raw[: len(raw) // 8 * 8], np.float32).reshape(-1, 2)
     if len(y) >= n_out:
         return y[:n_out]
@@ -300,7 +310,7 @@ class AudioMixer:
                     x = self.pcm.slice(m, src_a, n_clip)
                 else:
                     seg = self.pcm.slice(m, src_a, int(round(src_len * sr)))
-                    x = None if seg is None else stretch_array(seg, c.speed, sr, n_clip)
+                    x = None if seg is None else stretch_array(seg, c.speed, sr, n_clip, token)
             if x is None:
                 rep.exact = False
                 x = decode_segment(m.path, src_a, src_len, c.speed, sr, n_clip, token)
