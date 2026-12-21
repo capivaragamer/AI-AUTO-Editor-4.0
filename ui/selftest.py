@@ -240,7 +240,27 @@ def run(argv: list[str]) -> int:
         pump(0.05)
         restored = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
         assert restored == before, "Desfazer não restaurou posições e durações originais"
-        return "selecionar, arrastar, alterar posição e desfazer funcionam"
+
+        # Regressão Qt real: press + release em outra faixa, SEM mouseMove intermediário.
+        c = p.clips[c.id]
+        lane_v1 = next((tr, y0, h) for tr, y0, h in tl.view.lanes(p) if tr.id == "V1")
+        lane_v2 = next((tr, y0, h) for tr, y0, h in tl.view.lanes(p) if tr.id == "V2")
+        x0, cy, cw, ch = clip_rect(tl.view, lane_v1[1], lane_v1[2], c)
+        press_pos = QPoint(int(x0 + cw / 2), int(cy + ch / 2))
+        release_pos = QPoint(press_pos.x(), int(lane_v2[1] + lane_v2[2] / 2))
+        QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, press_pos)
+        QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, release_pos)
+        pump(0.1)
+        assert p.clips[c.id].track_id == "V2", (
+            "o release sem mouseMove não moveu o clipe para a faixa V2"
+        )
+        assert p.validate() == []
+        p.undo()
+        pump(0.05)
+        assert p.clips[c.id].track_id == "V1", (
+            "desfazer não restaurou a faixa original após o arraste Qt"
+        )
+        return "arraste contínuo, release sem mouseMove, troca de faixa e desfazer funcionam"
     step("Timeline: clique, arraste e desfazer com mouse real (QTest)", mouse, True)
 
     def keys():
