@@ -386,6 +386,28 @@ class AnalysisTests(Base):
 
 
 class VisionRefinerTests(Base):
+    def test_visual_candidate_selection_includes_strong_events_and_ambiguous_moments(self):
+        from editor.model import Moment
+        moments = [
+            Moment(id="strong-error", media_id="m", start=1, end=4, score=96, category="erro",
+                   confidence=0.9, reason="Veículo capota após colisão."),
+            Moment(id="ambiguous", media_id="m", start=5, end=8, score=51, category="fala",
+                   confidence=0.5),
+            Moment(id="discarded", media_id="m", start=9, end=12, score=50, category="erro",
+                   confidence=0.5, user_status="discarded"),
+            Moment(id="strong-aircraft", media_id="m", start=13, end=16, score=91, category="cinematico",
+                   confidence=0.8, visual_evidence=["Aeronave em queda durante a sequência."]),
+            Moment(id="weak", media_id="m", start=17, end=19, score=12, category="baixa",
+                   confidence=0.2),
+        ]
+        selected = VisionRefiner._select_candidates(moments, 3)
+        ids = {m.id for m in selected}
+        self.assertIn("strong-error", ids)
+        self.assertIn("strong-aircraft", ids)
+        self.assertIn("ambiguous", ids)
+        self.assertNotIn("discarded", ids)
+        self.assertEqual(len(selected), 3)
+
     def test_visual_refiner_can_classify_clear_gameplay_failure_as_error(self):
         from unittest.mock import patch
         from editor.model import MediaRef, Moment
