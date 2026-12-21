@@ -282,8 +282,11 @@ class PreviewController(QObject):
     def shutdown(self) -> None:
         self.timer.stop()
         self.audio.cancel()
-        self.renderer.stop()
-        self.frames.close()
+        stopped = self.renderer.stop()
+        if stopped:
+            self.frames.close()
+        else:
+            log.error("renderer da prévia ainda está ativo; mantendo o FrameSource vivo até o encerramento do processo")
         if self.player is not None:
             self.player.stop()
 
