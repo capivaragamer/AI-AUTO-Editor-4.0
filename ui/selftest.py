@@ -43,6 +43,7 @@ def run(argv: list[str]) -> int:
     shots.mkdir(exist_ok=True)
     from app.version import APP_NAME, __version__
     if sys.stdout is not None:
+        if sys.stdout is not None:
         print(f"{APP_NAME} {__version__} — autoteste da interface\n")
 
     def step(name: str, fn, skip_if_stub: bool = False):
