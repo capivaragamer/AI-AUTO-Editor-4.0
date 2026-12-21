@@ -397,9 +397,8 @@ class MainWindow(QMainWindow):
     # ================================================================== encerramento
     def closeEvent(self, e: QCloseEvent) -> None:  # noqa: N802
         busy = self.ctx.tasks.active()
-        heavy = [t for t in busy if t.group in ("export", "analysis", "download")]
-        if heavy and QMessageBox.question(self, "Tarefas em andamento",
-                                          "Há tarefas em andamento (" + ", ".join(t.name for t in heavy[:3]) + "). Cancelar e sair?") != QMessageBox.Yes:
+        if busy and QMessageBox.question(self, "Tarefas em andamento",
+                                         "Há tarefas em andamento (" + ", ".join(t.name for t in busy[:4]) + "). Cancelar, aguardar a limpeza e sair?") != QMessageBox.Yes:
             e.ignore()
             return
         try:
