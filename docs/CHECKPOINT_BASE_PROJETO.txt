@@ -1,0 +1,122 @@
+AI AUTO EDITOR 4.0 — BASE CENTRAL DE RECONSTRUCAO E CHECKPOINTS
+================================================================
+Repositorio: capivaragamer/AI-AUTO-Editor-4.0
+Branch de trabalho: rebuild/full-architecture
+REGRA: trabalhar somente nesta branch. Nao alterar main nem fazer merge sem autorizacao explicita.
+
+PROPOSITO
+Este arquivo e a base central do projeto e o indice dos checkpoints. Cada subsistema importante possui UM arquivo TXT proprio. Esse mesmo arquivo guarda:
+1. A base/requisitos daquele subsistema.
+2. O desenho tecnico aprovado.
+3. A lista de funcoes planejadas.
+4. O checkpoint de cada funcao implementada.
+5. Testes, evidencias, commit e pendencias.
+
+NAO criar um TXT novo para cada funcao. Acrescentar o checkpoint da funcao ao TXT do subsistema correspondente. Assim, o historico e a especificacao daquela parte ficam juntos e podem ser alterados pelo usuario sem espalhar requisitos em dezenas de arquivos.
+
+METODO DE TRABALHO — ORDEM OBRIGATORIA
+FASE 1 — BASE
+- Ler o codigo existente, arquitetura, auditorias e testes.
+- Inventariar entrypoints, pacotes, modulos, imports, dependencias, APIs publicas e consumidores.
+- Identificar o que pode ser reaproveitado, o que precisa ser corrigido e o que deve ser refeito.
+- Definir contratos entre subsistemas, modelo de dados e fluxo de eventos.
+- Escrever/atualizar a base do subsistema no TXT correspondente.
+- Nao iniciar a implementacao de uma funcao antes de definir sua responsabilidade, entradas, saidas, erros e consumidores.
+
+FASE 2 — IMPLEMENTACAO INDIVIDUAL
+Para cada funcao:
+1. Escolher uma funcao pequena e independente, respeitando as dependencias.
+2. Confirmar o contrato e os modulos que ela pode alterar.
+3. Implementar a funcao sem duplicar responsabilidade ja existente.
+4. Criar/ajustar testes da funcao.
+5. Executar os testes aplicaveis.
+6. Verificar integracao com quem chama e com quem consome o resultado.
+7. Atualizar o TXT do subsistema com um checkpoint da funcao.
+8. Fazer commit pequeno na branch de trabalho.
+9. So entao iniciar a proxima funcao.
+
+FASE 3 — INTEGRACAO
+- Depois das funcoes de um subsistema, testar o fluxo completo desse subsistema.
+- Depois, testar os contratos entre subsistemas.
+- Nao marcar uma parte como concluida apenas porque suas funcoes isoladas passam.
+- Resolver regressao antes de avancar para uma dependencia critica.
+
+FASE 4 — VALIDACAO FINAL
+- Testes unitarios e de contrato.
+- Integracao com FFmpeg real.
+- Qt real (nao apenas stubs).
+- Build Windows/PyInstaller.
+- Selftest do executavel.
+- Validacao na maquina real com RTX 3070, drivers, NVENC e arquivos de gameplay, quando disponiveis.
+- Publicar logs e resultados na branch. Nao fazer merge automaticamente.
+
+REGRA DO CHECKPOINT DE CADA FUNCAO
+Cada entrada deve conter:
+- ID/nome da funcao:
+- Objetivo e comportamento esperado:
+- Arquivos/modulos envolvidos:
+- Contrato (entradas, saidas, efeitos e erros):
+- Dependencias e consumidores:
+- Implementacao feita:
+- Testes criados/executados:
+- Resultado real:
+- Commit SHA:
+- Limitacoes/pendencias:
+- Proxima funcao liberada:
+
+Estados permitidos:
+NAO INICIADO | BASE DEFINIDA | EM IMPLEMENTACAO | IMPLEMENTADO | TESTADO ISOLADAMENTE | INTEGRADO | VALIDADO NO WINDOWS | BLOQUEADO.
+Nunca avancar o estado sem evidencia. IMPLEMENTADO nao significa TESTADO; TESTADO ISOLADAMENTE nao significa INTEGRADO.
+
+REGRAS DE RECONSTRUCAO
+- "Do zero" significa reconstruir de forma coerente os subsistemas que precisarem, nao apagar o repositorio inteiro sem analise.
+- Preservar as funcionalidades do produto, projetos antigos, dados e compatibilidade.
+- Nao manter duas fontes de verdade para o mesmo estado.
+- Nao criar wrappers/adaptadores permanentes sem motivo documentado.
+- Nao remover codigo ate provar que nao tem consumidores ou que existe substituto testado.
+- Nao fazer refatoracao cosmetica junto com mudanca funcional sem necessidade.
+- Toda funcao nova precisa ter dono claro, contrato claro e testes.
+- Tarefas demoradas fora da thread principal do Qt; cancelamento deve ser real.
+- Modelos IA carregados sob demanda; downloads locais explicitos.
+- Nao afirmar que modelo esta instalado/integrado sem confirmar pesos e inferencia real.
+- Registrar quando um teste nao pode ser executado por falta de Windows/GPU/arquivo real.
+- Nao inventar sucesso, metricas, benchmark ou teste.
+
+INDICE DOS CHECKPOINTS POR SUBSISTEMA
+Cada arquivo abaixo e a especificacao viva daquela parte. Atualizar o mesmo arquivo apos cada funcao implementada.
+
+1. Interface e aplicacao:
+docs/checkpoints/01_INTERFACE.txt
+
+2. Modelo do projeto, editor manual e linha do tempo:
+docs/checkpoints/02_LINHA_DO_TEMPO.txt
+
+3. Analise IA e montagem automatica:
+docs/checkpoints/03_IA_MONTAGEM_AUTOMATICA.txt
+
+4. Importacao, midia e audio:
+docs/checkpoints/04_MIDIA_AUDIO.txt
+
+5. Preview, renderizacao e exportacao:
+docs/checkpoints/05_PREVIEW_EXPORTACAO.txt
+
+6. Dependencias, modelos, testes, empacotamento e Windows:
+docs/checkpoints/06_BUILD_TESTES_MODELOS.txt
+
+ESTADO REAL NO MOMENTO DESTA BASE
+- Branch rebuild/full-architecture criada a partir da branch de auditoria.
+- Documento docs/RECONSTRUCAO_INTEGRAL.md criado anteriormente.
+- Os arquivos de checkpoint por subsistema foram criados como estruturas iniciais.
+- Nenhuma funcao do aplicativo foi reconstruida por esses documentos.
+- Inventario integral do codigo e definicao final da arquitetura ainda precisam ser confirmados no codigo real.
+- Nenhum teste novo ou build novo e declarado aqui.
+
+PONTO DE RETOMADA
+1. Confirmar HEAD atual da branch.
+2. Ler este arquivo e os seis arquivos de subsistema.
+3. Ler docs/ARQUITETURA.md e docs/AUDITORIA_TECNICA_2026-12-20.md se existirem nesta branch.
+4. Fazer inventario real dos modulos e dependencias.
+5. Definir a BASE tecnica global antes de reescrever funcoes.
+6. Atualizar os TXT de subsistema com a base aprovada.
+7. Implementar a primeira funcao pequena, testar, registrar checkpoint e commit.
+================================================================
