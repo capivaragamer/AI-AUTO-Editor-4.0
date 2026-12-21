@@ -148,7 +148,7 @@ class MomentsPanel(QWidget):
         self.b_drop.clicked.connect(lambda: self._set_status("discarded"))
         self.b_prev.clicked.connect(self._preview)
         services.bridge.taskChanged.connect(self._task_changed)
-        services.bridge.projectChanged.connect(self._project_changed)
+        services.projectChanged.connect(self._project_changed)
         self.refresh_media()
 
     # ------------------------------------------------------------------ vídeos e análise
