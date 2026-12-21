@@ -1,0 +1,52 @@
+CHECKPOINT — INTERFACE / UI
+Projeto: AI Auto Editor 4.0
+Branch: rebuild/full-architecture
+Status inicial: AINDA NAO AUDITADO NESTA ETAPA.
+
+ESCOPO
+- Janela principal e navegacao entre paginas/abas.
+- Importacao e biblioteca de midia na interface.
+- Paineis, dialogs, preferencias e configuracoes.
+- Tema azul-marinho escuro e identidade visual existente.
+- Redimensionamento responsivo dos paineis/janelas internas.
+- Integracao da UI com estado do projeto e comandos do editor.
+
+REQUISITOS DE PRESERVACAO
+- Nao redesenhar nem remover funcionalidades sem pedido.
+- Manter interface limpa, escura e consistente.
+- Corrigir widgets cortados/nao redimensionaveis.
+- UI deve apresentar estado e enviar comandos; regra de negocio fica fora dos widgets.
+- Operacoes demoradas nunca podem bloquear a thread principal do Qt.
+- Sinais, slots, callbacks e workers precisam ter ciclo de vida/cancelamento definidos.
+
+AUDITORIA A FAZER
+[ ] Identificar entrypoint e construcao da MainWindow.
+[ ] Listar paginas, widgets, dialogs e responsabilidades.
+[ ] Mapear dependencias entre UI, app/context, editor e servicos.
+[ ] Procurar logica de negocio duplicada dentro de widgets.
+[ ] Mapear workers/tasks e atualizacao segura da UI.
+[ ] Reproduzir problemas de layout/redimensionamento.
+[ ] Criar testes Qt reais para fluxos principais.
+
+TESTES DE ACEITE
+[ ] App abre sem erro em Windows/Python 3.12.
+[ ] Navegacao entre paginas funciona.
+[ ] Importacao e selecao de midia funcionam.
+[ ] Redimensionar janela e paineis nao corta controles.
+[ ] Operacoes longas mantem UI responsiva.
+[ ] Cancelamento/fechamento nao deixa threads/processos orfaos.
+[ ] Erros sao apresentados sem fechar inesperadamente o app.
+
+REGISTRO DE IMPLEMENTACAO
+Nenhuma alteracao de codigo registrada neste checkpoint inicial.
+
+Ao concluir cada tarefa, anotar:
+- Data/sessao:
+- Arquivos:
+- Problema comprovado:
+- Alteracao:
+- Testes e comandos:
+- Resultado/evidencia:
+- Commit SHA:
+- Pendencias/riscos:
+- Proximo passo:
