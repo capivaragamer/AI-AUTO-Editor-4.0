@@ -141,6 +141,11 @@ def run(argv: list[str]) -> int:
     # mantém a análise determinística e sem tentativas de baixar modelos.
     cfg.ai.silero_vad_enabled = False
     cfg.ai.scene_detector_enabled = False
+    # O autoteste não tem operador para responder ao diálogo de reutilização.
+    # Desativa a geração automática e solicita uma montagem curta explicitamente
+    # após a análise, usando apenas os segmentos inéditos disponíveis.
+    cfg.montage.auto_generate = False
+    cfg.montage.target_seconds = 20.0
     cfg.export.preset = "project"
     cfg.export.quality = "balanced"
     cfg.export.encoder = "auto"
@@ -223,6 +228,8 @@ def run(argv: list[str]) -> int:
         wait_idle()
         if analysis_errors:
             raise RuntimeError("A análise automática falhou: " + " | ".join(analysis_errors))
+        # Exercita a geração no fluxo de teste sem abrir diálogo modal de decisão.
+        win.edit.montage.generate("initial", silent=True)
         if modal_errors:
             raise RuntimeError("O aplicativo tentou abrir um diálogo durante o autoteste: " + " | ".join(modal_errors))
         p = ctx.project
