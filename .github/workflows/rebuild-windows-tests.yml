@@ -1,0 +1,64 @@
+name: Reconstrucao — testes Windows
+
+on:
+  push:
+    branches:
+      - rebuild/full-architecture
+  pull_request:
+    branches:
+      - rebuild/full-architecture
+
+concurrency:
+  group: rebuild-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-ai.txt
+
+      - name: Instalar FFmpeg
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
+
+      - name: Instalar dependencias de teste
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validar sintaxe
+        shell: pwsh
+        run: |
+          python -m compileall -q app ai analysis editor hardware render timeline ui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Executar suite de testes
+        shell: pwsh
+        run: |
+          python -m unittest discover -v 2>&1 | Tee-Object -FilePath unit-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publicar log mesmo em caso de falha
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rebuild-windows-unit-tests
+          path: unit-tests.log
+          if-no-files-found: ignore
+          retention-days: 14
