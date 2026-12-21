@@ -15,6 +15,7 @@ from capivara_editor.core.project import Clip, Project, Track, TrackKind
 from capivara_editor.editing.commands import AddClip, Editor, MoveClip, SplitClip, TrimClip
 from capivara_editor.media.library import MediaLibrary
 from capivara_editor.persistence.sqlite_store import ProjectStore
+from capivara_editor.ui.preview_widget import PreviewWidget
 from capivara_editor.ui.timeline_widget import TimelineWidget
 
 
@@ -75,16 +76,19 @@ class MainWindow(QMainWindow):
         library_layout.addWidget(self.media_list)
         splitter.addWidget(library_panel)
 
-        timeline_panel = QWidget()
-        timeline_layout = QVBoxLayout(timeline_panel)
-        timeline_layout.addWidget(QLabel("Timeline — edição manual"))
+        workspace = QWidget()
+        workspace_layout = QVBoxLayout(workspace)
+        workspace_layout.addWidget(QLabel("Preview"))
+        self.preview = PreviewWidget()
+        self.preview.setMinimumHeight(280)
+        workspace_layout.addWidget(self.preview, 3)
+        workspace_layout.addWidget(QLabel("Timeline — edição manual"))
         self.timeline = TimelineWidget()
         self.timeline_scroll = QScrollArea()
         self.timeline_scroll.setWidgetResizable(False)
         self.timeline_scroll.setWidget(self.timeline)
-        timeline_layout.addWidget(self.timeline_scroll)
-        timeline_layout.addStretch(1)
-        splitter.addWidget(timeline_panel)
+        workspace_layout.addWidget(self.timeline_scroll, 2)
+        splitter.addWidget(workspace)
         splitter.setStretchFactor(1, 4)
         layout.addWidget(splitter, 1)
         self.setCentralWidget(root)
@@ -95,6 +99,8 @@ class MainWindow(QMainWindow):
         self.undo_button.clicked.connect(self._undo)
         self.redo_button.clicked.connect(self._redo)
         self.save_button.clicked.connect(self._save_project)
+        self.media_list.itemDoubleClicked.connect(self._preview_selected_media)
+        self.timeline.clip_selected.connect(self._preview_selected_clip)
         self.timeline.clip_move_requested.connect(self._move_clip)
         self.timeline.clip_trim_requested.connect(self._trim_clip)
         self.timeline.playhead_changed.connect(lambda value: self.status_label.setText(f"Playhead: {value:.2f}s"))
@@ -125,6 +131,24 @@ class MainWindow(QMainWindow):
         item.setData(Qt.ItemDataRole.UserRole, asset.asset_id)
         item.setToolTip(str(asset.path))
         self.media_list.addItem(item)
+
+    def _preview_selected_media(self, item) -> None:
+        try:
+            asset_id = item.data(Qt.ItemDataRole.UserRole)
+            asset = next(a for a in self.store.list_assets() if a.asset_id == asset_id)
+            self.preview.load_media(asset.path)
+        except Exception as exc:
+            self.status_label.setText(f"Preview indisponível: {exc}")
+
+    def _preview_selected_clip(self, track_id: str, clip_id: str) -> None:
+        try:
+            track = self.editor.project.track(track_id)
+            clip = next(item for item in track.clips if item.clip_id == clip_id)
+            asset = next(item for item in self.store.list_assets() if item.asset_id == clip.asset_id)
+            self.preview.load_media(asset.path)
+            self.preview.seek(round(clip.source_in * 1000))
+        except Exception as exc:
+            self.status_label.setText(f"Preview indisponível: {exc}")
 
     def _add_selected_media(self) -> None:
         item = self.media_list.currentItem()
