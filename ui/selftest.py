@@ -194,7 +194,7 @@ def run(argv: list[str]) -> int:
         pump(0.1)
         after = [x.id for x in p.clips_on("V1")]
         assert p.validate() == []
-        assert after != before or True
+        assert after != before, "o arraste não alterou a ordem dos clipes; o teste não pode aprovar um arraste que não aconteceu"
         p.undo()
         pump(0.05)
         assert [x.id for x in p.clips_on("V1")] == before, "Ctrl+Z não restaurou a ordem"
