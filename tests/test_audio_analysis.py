@@ -123,10 +123,17 @@ def test_audio_analysis_service_always_cleans_temporary_wav(tmp_path) -> None:
         def unload(self):
             pass
 
+    class FakeBEATs:
+        def to_evidence(self, path):
+            return ("gunfire-evidence",)
+        def unload(self):
+            pass
+
     transcriber = FakeTranscriber()
-    service = AudioAnalysisService(FakeExtractor(), transcriber, FakeVAD())
+    service = AudioAnalysisService(FakeExtractor(), transcriber, FakeVAD(), FakeBEATs())
     result = service.analyze(tmp_path / "input.mp4")
     assert result.transcription == "transcribed"
     assert result.speech_intervals == ("speech-window",)
+    assert result.event_evidence == ("gunfire-evidence",)
     assert transcriber.path == wav
     assert not wav.exists()
