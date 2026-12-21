@@ -57,7 +57,7 @@ class Services(QObject):
         self._unsub: Callable[[], None] | None = None
         self._pending = None
         self._scheduled = False
-        self._prep_requested: set[tuple[str, str]] = set()
+        self._prep_requested: set[tuple[int, str, str]] = set()
         self._closing = False
         ctx.tasks.add_listener(self._task_changed)
         ctx.on_project_replaced(self.attach_project)
@@ -77,6 +77,7 @@ class Services(QObject):
             self._unsub()
         self._unsub = p.subscribe(self._on_cs)
         self._pending = None
+        self._prep_requested.clear()
         self.projectChanged.emit(None)
 
     def _on_cs(self, cs) -> None:
@@ -123,7 +124,7 @@ class Services(QObject):
     def ensure_prepared(self, media) -> None:
         """Miniatura/waveform/proxy/PCM de uma mídia (uma vez por sessão)."""
         target = self.ctx.project
-        key = (target.id, media.id)
+        key = (id(target), target.id, media.id)
         if key in self._prep_requested:
             return
         self._prep_requested.add(key)
