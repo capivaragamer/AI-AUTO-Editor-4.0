@@ -1,1 +1,1 @@
-"""Audio extraction and local speech-analysis adapters."""
+"""Audio extraction, transcription and analysis orchestration."""

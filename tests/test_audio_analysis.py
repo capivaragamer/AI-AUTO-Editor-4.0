@@ -96,3 +96,29 @@ def test_whisper_rejects_missing_audio_file(tmp_path) -> None:
     transcriber = WhisperTranscriber(TranscriberSettings(download_root=tmp_path / "models"))
     with pytest.raises(FileNotFoundError, match="nao encontrado"):
         transcriber.transcribe(tmp_path / "missing.wav")
+
+def test_audio_analysis_service_always_cleans_temporary_wav(tmp_path) -> None:
+    from capivara_editor.analysis.audio.extract import ExtractedAudio
+    from capivara_editor.analysis.audio.service import AudioAnalysisService
+
+    wav = tmp_path / "temporary.wav"
+    wav.write_bytes(b"audio")
+
+    class FakeExtractor:
+        def extract(self, media_path):
+            return ExtractedAudio(wav, True)
+
+    class FakeTranscriber:
+        def __init__(self):
+            self.path = None
+        def transcribe(self, path, language=None):
+            self.path = path
+            return "transcribed"
+        def unload(self):
+            pass
+
+    transcriber = FakeTranscriber()
+    service = AudioAnalysisService(FakeExtractor(), transcriber)
+    assert service.analyze(tmp_path / "input.mp4") == "transcribed"
+    assert transcriber.path == wav
+    assert not wav.exists()
