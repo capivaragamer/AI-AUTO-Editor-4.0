@@ -1,0 +1,6 @@
+SUBSISTEMA 05 — CONTRATO DE EVIDENCIAS E FUSAO DE EVENTOS
+Branch: rebuild/clean-room
+
+Criado EventScorer com classes de gameplay (combate, kill, explosao, queda de aeronave, colisao e momento engraçado), evidencias tipadas e pesos por sinal. Evidencias repetidas da mesma classe nao inflam a pontuacao. Musica isolada e fala generica nao pontuam como acao. Classificacao forte de tela de loading/menu bloqueia candidatos de gameplay, evitando o falso positivo observado no app anterior.
+Isto e o nucleo de fusao, nao um detector de IA: ainda faltam extratores reais de audio/visao, calibracao com clipes rotulados, metricas por classe e avaliacao na RTX 3070.
+Testes cobrem falsos positivos de musica/fala, loading screen, combinacao multimodal e kill feed.
