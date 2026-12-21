@@ -205,7 +205,9 @@ def _():
     mt = win.edit.montage
     mt.refresh_inventory()
     mt.generate("initial")
+    wait_idle(240)
     mt.generate("new_parts")
+    wait_idle(240)
     assert ctx.project.validate() == []
 
 
