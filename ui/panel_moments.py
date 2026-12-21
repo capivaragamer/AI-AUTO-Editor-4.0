@@ -14,8 +14,8 @@ from timeline.geometry import fmt_time
 from ui.theme import P
 from ui.widgets import Card, ProgressRing, StatRow, add_action, label, make_button
 
-GROUP_STYLE = {"acao": ("bolt", P["red"]), "fala": ("wave", P["green"]), "humor": ("star", P["orange"]), "eventos": ("sparkles", P["purple"]),
-               "outros": ("layers", P["cyan"])}
+GROUP_STYLE = {"acao": ("bolt", P["red"]), "fala": ("wave", P["green"]), "humor": ("star", P["orange"]),
+               "erros": ("alert-triangle", P["red"]), "eventos": ("sparkles", P["purple"]), "outros": ("layers", P["cyan"])}
 REL_COLOR = {"alta": P["green"], "media": P["cyan"], "menor": P["yellow"], "baixa": P["orange"], "descartavel": P["dim"]}
 REL_FILTERS = ["Todas as relevâncias", "Relevantes", "Relevância média ou mais", "Menos relevantes", "Baixa / descartável",
                "Ainda inéditos (não exportados)", "Já usados em vídeo exportado", "Na montagem atual", "Fixados por você", "Descartados"]
@@ -42,7 +42,7 @@ class MomentsPanel(QWidget):
         col = QVBoxLayout()
         self.title = label("Nenhum vídeo analisado", name="Heading")
         self.title.setStyleSheet("font-size:16px; font-weight:700;")
-        self.sub = label("Importe um vídeo: a IA procura ação, falas, humor e eventos — mesmo sem ninguém falando.", "muted", wrap=True)
+        self.sub = label("Importe um vídeo: a IA procura ação, falas, humor, erros e eventos — mesmo sem ninguém falando.", "muted", wrap=True)
         col.addWidget(self.title)
         col.addWidget(self.sub)
         row.addLayout(col, 1)
@@ -83,7 +83,7 @@ class MomentsPanel(QWidget):
         chips.setSpacing(4)
         self.cgroup = QButtonGroup(self)
         self.cbtn: dict[str, QPushButton] = {}
-        for key, text in (("", "Todos"), ("acao", "Ação"), ("fala", "Falas"), ("humor", "Humor"), ("eventos", "Eventos"), ("outros", "Outros")):
+        for key, text in (("", "Todos"), ("acao", "Ação"), ("fala", "Falas"), ("humor", "Humor"), ("erros", "Erros"), ("eventos", "Eventos"), ("outros", "Outros")):
             b = make_button(text, "", "chip", checkable=True)
             self.cgroup.addButton(b)
             self.cbtn[key] = b
@@ -181,7 +181,7 @@ class MomentsPanel(QWidget):
                 self.sv.toast("info", f"“{m.name}” entrou na fila de análise ({len(self._queue)} esperando).")
             return
         self.title.setText("Analisando Vídeo…")
-        self.sub.setText("Identificando momentos interessantes (ação, falas, humor e eventos)")
+        self.sub.setText("Identificando momentos interessantes (ação, falas, humor, erros e eventos)")
         self.ring.set_value(0.0)
         self.bar.setValue(0)
         self.b_cancel.show()
