@@ -28,7 +28,8 @@ class Report:
             self.failed += 1
         elif status == "PULOU":
             self.skipped += 1
-        print(self.lines[-1], flush=True)
+        if sys.stdout is not None:
+            print(self.lines[-1], flush=True)
 
 
 def run(argv: list[str]) -> int:
@@ -186,6 +187,7 @@ def run(argv: list[str]) -> int:
         pump(0.05)
         assert tl.ui.selection == {c.id}, f"clique não selecionou o clipe certo: {tl.ui.selection}"
         before = [x.id for x in p.clips_on("V1")]
+        before_start = p.clips[c.id].start
         QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, pos)
         for i in range(1, 9):
             QTest.mouseMove(tl, QPoint(pos.x() - 40 * i, pos.y()))
@@ -193,12 +195,14 @@ def run(argv: list[str]) -> int:
         QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, QPoint(pos.x() - 320, pos.y()))
         pump(0.1)
         after = [x.id for x in p.clips_on("V1")]
+        after_start = p.clips[c.id].start
         assert p.validate() == []
-        assert after != before, "o arraste não alterou a ordem dos clipes; o teste não pode aprovar um arraste que não aconteceu"
+        assert abs(after_start - before_start) > 1e-6, "o arraste não moveu o clipe; o teste não pode aprovar uma operação sem alteração"
         p.undo()
         pump(0.05)
         assert [x.id for x in p.clips_on("V1")] == before, "Ctrl+Z não restaurou a ordem"
-        return f"selecionar, arrastar e desfazer funcionam (ordem {'mudou' if after != before else 'igual'} ao soltar)"
+        assert abs(p.clips[c.id].start - before_start) <= 1e-6, "Ctrl+Z não restaurou a posição do clipe"
+        return f"selecionar, arrastar e desfazer funcionam (posição {before_start:.2f}s → {after_start:.2f}s)"
     step("Timeline: clique, arraste e desfazer com mouse real (QTest)", mouse, True)
 
     def keys():
@@ -277,10 +281,18 @@ def _finish(rep: Report, home: Path) -> int:
     out.write_text(text, encoding="utf-8")
     try:
         from app import paths
-        dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        override = os.environ.pop("AIAE_HOME", None)
+        try:
+            dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        finally:
+            if override is not None:
+                os.environ["AIAE_HOME"] = override
         dest.write_text(text, encoding="utf-8")
-        print(f"\nRelatório gravado em:\n  {out}\n  {dest}")
+        if sys.stdout is not None:
+            print(f"\nRelatório gravado em:\n  {out}\n  {dest}")
     except Exception:
-        print(f"\nRelatório gravado em: {out}")
-    print(f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)")
+        if sys.stdout is not None:
+            print(f"\nRelatório gravado em: {out}")
+    if sys.stdout is not None:
+        print(f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)")
     return 1 if rep.failed else 0
