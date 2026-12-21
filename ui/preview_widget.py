@@ -244,6 +244,32 @@ class PreviewController(QObject):
         h, w = fr.shape[:2]
         return QImage(fr.data, w, h, 3 * w, QImage.Format_BGR888).copy().save(path)
 
+    def prepare_cache_clear(self) -> bool:
+        """Quiesce os leitores antes de apagar arquivos que o Windows pode manter abertos."""
+        self.pause()
+        self.audio.cancel()
+        if self.audio.busy or not self.renderer.wait_idle(10.0):
+            return False
+        self.frames.close()
+        self.ctx.pcm.close()
+        if self.player is not None:
+            self.player.stop()
+            self.player.setSource(QUrl())
+        return True
+
+    def after_cache_clear(self) -> None:
+        self.audio = PreviewAudio(self.ctx.project, self.ctx.cache, self.ctx.pcm, self.ctx.settings.audio, self._on_audio_thread)
+        self._audio_rev = -1
+        self.renderer.invalidate(self.ctx.project.revision)
+        if self.source:
+            media = self.ctx.project.media.get(self.source[0])
+            if media is not None and self.player is not None:
+                self.player.setSource(QUrl.fromLocalFile(media.path))
+                self._audio_rev = -2
+        else:
+            self.audio.mark_dirty()
+        self.request_frame()
+
     def shutdown(self) -> None:
         self.timer.stop()
         self.audio.cancel()
