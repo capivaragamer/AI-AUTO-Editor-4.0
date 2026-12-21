@@ -68,6 +68,7 @@ class PreviewController(QObject):
     # ------------------------------------------------------------------ projeto
     def rebind(self) -> None:
         self.pause()
+        self.audio.cancel()
         self.compositor = Compositor(self.ctx.project, self.frames, self.ctx.cache)
         self.renderer.comp = self.compositor
         self.audio = PreviewAudio(self.ctx.project, self.ctx.cache, self.ctx.pcm, self.ctx.settings.audio, self._on_audio_thread)
@@ -97,9 +98,11 @@ class PreviewController(QObject):
     def _on_frame_thread(self, t: float, frame: np.ndarray, rev: int) -> None:
         h, w = frame.shape[:2]
         img = QImage(frame.data, w, h, 3 * w, QImage.Format_BGR888).copy()
-        self.sv.bridge.in_main(lambda: self._set_image(img))
+        self.sv.bridge.in_main(lambda: self._set_image(img, rev))
 
-    def _set_image(self, img: QImage) -> None:
+    def _set_image(self, img: QImage, rev: int) -> None:
+        if rev != self.renderer.revision:
+            return
         self._image = img
         self.frameReady.emit()
 
@@ -113,6 +116,8 @@ class PreviewController(QObject):
 
     def _load_audio(self, path: Path, rev: int) -> None:
         if self.player is None:
+            return
+        if rev >= 0 and (rev != self.ctx.project.revision or self.audio.ready_revision != rev):
             return
         try:
             self.player.setSource(QUrl.fromLocalFile(str(path)))
@@ -239,6 +244,7 @@ class PreviewController(QObject):
 
     def shutdown(self) -> None:
         self.timer.stop()
+        self.audio.cancel()
         self.renderer.stop()
         self.frames.close()
         if self.player is not None:
