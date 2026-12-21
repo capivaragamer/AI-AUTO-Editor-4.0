@@ -1,4 +1,4 @@
-name: Windows Python 3.12 validation
+name: Windows Python 3.12 build validation
 
 on:
   push:
@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  windows:
+  windows-build:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,47 +21,38 @@ jobs:
         with:
           python-version: "3.12"
           architecture: "x64"
-          cache: pip
 
-      - name: Install FFmpeg
+      - name: Verify Python launcher
         shell: pwsh
         run: |
-          choco install ffmpeg -y --no-progress
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar FFmpeg no runner." }
-          ffmpeg -version
-          ffprobe -version
-          if ($LASTEXITCODE -ne 0) { throw "FFmpeg/FFprobe não estão funcionais." }
+          python --version
+          py -3.12 --version
+          if ($LASTEXITCODE -ne 0) { throw "Python 3.12 x64 ou launcher py indisponível." }
 
-      - name: Install Python dependencies
-        shell: pwsh
-        run: |
-          python -m pip install --upgrade pip
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar pip." }
-          python -m pip install -r requirements-dev.txt
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar requirements-dev.txt." }
-
-      - name: Run unit and integration tests
+      - name: Full Windows build, tests and packaged Qt self-test
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m unittest discover -s tests -t . 2>&1 | Tee-Object -FilePath build_tests.log
-          if ($LASTEXITCODE -ne 0) { throw "Testes unittest falharam." }
+          .\installer\build_exe.ps1 -NoInstaller
+          if ($LASTEXITCODE -ne 0) { throw "Build/testes Windows falharam." }
 
-      - name: Run real PySide6 UI self-test
+      - name: Copy packaged self-test report
+        if: always()
         shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
         run: |
-          python main.py --selftest
-          if ($LASTEXITCODE -ne 0) { throw "Autoteste com PySide6 real falhou." }
+          $report = Join-Path $env:APPDATA "AIAutoEditor\logs\autoteste_relatorio.txt"
+          if (Test-Path -LiteralPath $report) {
+              Copy-Item -LiteralPath $report -Destination "autoteste_relatorio.txt" -Force
+          }
 
-      - name: Upload diagnostic reports
+      - name: Upload Windows validation artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-validation-reports
+          name: windows-build-validation
           if-no-files-found: warn
           path: |
             build_tests.log
-            ${{ env.APPDATA }}\AIAutoEditor\logs\autoteste_relatorio.txt
+            autoteste_relatorio.txt
+            dist/AIAutoEditor-portatil-*.zip
