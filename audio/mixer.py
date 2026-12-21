@@ -102,6 +102,8 @@ def decode_segment(path: str, src_start: float, src_len: float, speed: float, sr
         raw = proc.stdout.read()
     finally:
         proc.stdout.close()
+        if proc.poll() is None:
+            proc.kill()
         proc.wait()
     if token:
         token.check()
@@ -136,7 +138,8 @@ def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int, token: Cance
             except OSError:
                 pass
 
-    threading.Thread(target=feed, daemon=True).start()
+    writer = threading.Thread(target=feed, daemon=True, name="aae-audio-stretch-input")
+    writer.start()
     try:
         raw = proc.stdout.read()
     finally:
@@ -144,6 +147,7 @@ def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int, token: Cance
         if proc.poll() is None:
             proc.kill()
         proc.wait()
+        writer.join()
     if token:
         token.check()
     if proc.returncode != 0:
