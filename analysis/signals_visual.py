@@ -186,7 +186,14 @@ def visual_events(v: VisualFeatures) -> dict[str, np.ndarray]:
     shake = ramp(g["shake"], 1.2, 5.0)
     explosion = clip01(np.maximum(flash * np.maximum(fire, shake), fire * 0.9 + 0.1 * flash * (fire > 0.2)))
     chaos = ramp(g["flow_std"], 1.0, 4.0)
-    action = clip01(np.maximum.reduce([0.85 * motion, explosion, 0.7 * shake, 0.6 * chaos]))
+    # Movimento isolado (ex.: tela de loading animada ou câmera panorâmica) não é
+    # evidência suficiente de ação. Exigimos movimento acompanhado por outro sinal.
+    action = clip01(np.maximum.reduce([
+        explosion,
+        0.7 * shake * np.maximum(fire, chaos),
+        0.6 * chaos * np.maximum(fire, motion),
+        0.45 * motion * np.maximum(fire, shake),
+    ]))
     hud = ramp(g["hud_burst"], 2.5, 10.0) * (1 - 0.6 * motion)       # aviso na HUD com a cena relativamente parada
     return {"motion": motion, "flash": flash, "fire": fire, "shake": shake, "explosion": explosion,
             "chaos": chaos, "action": action, "hud": clip01(hud)}
