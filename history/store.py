@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -15,6 +16,8 @@ from pathlib import Path
 
 from app import paths
 from history import intervals as iv
+
+log = logging.getLogger("aae.history")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources(
@@ -61,10 +64,13 @@ class UsageHistory:
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(self.path), check_same_thread=False, timeout=15)
         self._db.execute("PRAGMA foreign_keys=ON")
+        self._db.execute("PRAGMA busy_timeout=15000")
         try:
             self._db.execute("PRAGMA journal_mode=WAL")
         except sqlite3.DatabaseError:
-            pass
+            log.exception("SQLite não conseguiu ativar WAL; mantendo journal mode atual")
+        # Histórico é pequeno, mas é a fonte de verdade para evitar repetir trechos exportados.
+        self._db.execute("PRAGMA synchronous=FULL")
         self._db.executescript(SCHEMA)
         self._db.commit()
 
