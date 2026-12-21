@@ -386,6 +386,34 @@ class AnalysisTests(Base):
 
 
 class VisionRefinerTests(Base):
+    def test_visual_refiner_can_classify_clear_gameplay_failure_as_error(self):
+        from unittest.mock import patch
+        from editor.model import MediaRef, Moment
+        from analysis.moments import CATEGORY_LABELS, PANEL_GROUPS
+        tmp = Path(tempfile.mkdtemp(prefix="aae_error_"))
+        media = MediaRef(id="error-media", path=str(tmp / "game.mp4"), name="game.mp4", kind="video",
+                         duration=20.0, width=1280, height=720, fps=30.0, has_video=True, has_audio=False,
+                         fingerprint="error-fp")
+        moment = Moment(id="error-moment", media_id=media.id, start=1.0, end=4.0, score=50,
+                        category="inesperado", confidence=0.5)
+        class FakeVisionClient:
+            model = "qwen3-vl-test"
+            def available(self): return True
+            def has_model(self): return True
+            def unload(self): pass
+            def generate_json_with_images(self, *args, **kwargs):
+                return {"id": moment.id, "categoria": "erro", "ajuste": 0, "confianca": 0.9,
+                        "evidencia": "O veículo perde o controle e capota na sequência.",
+                        "motivo": "A manobra termina em uma falha clara de condução."}
+        def fake_ffmpeg(args, **kwargs):
+            Path(args[-1]).write_bytes(b"jpeg-frame")
+        with patch("ai.vision.ff.run", side_effect=fake_ffmpeg):
+            stats = VisionRefiner(FakeVisionClient()).refine(media, [moment], CacheManager(tmp / "cache"))
+        self.assertEqual(stats.failed, 0)
+        self.assertEqual(moment.category, "erro")
+        self.assertEqual(CATEGORY_LABELS[moment.category], "Erro / trapalhada")
+        self.assertEqual(PANEL_GROUPS[moment.category], "erros")
+
     def test_visual_refiner_uses_three_frames_and_clamps_changes(self):
         from unittest.mock import patch
         from editor.model import MediaRef, Moment
