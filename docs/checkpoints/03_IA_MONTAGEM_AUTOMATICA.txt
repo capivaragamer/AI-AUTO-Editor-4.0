@@ -56,3 +56,48 @@ Registrar modelo/versao/hash, caminho de pesos, dispositivo, VRAM, latencia, dat
 
 PROTOCOLO DE CHECKPOINT CONTINUO
 Este e o unico TXT de checkpoint desta area. NAO criar um arquivo por funcao. Antes de implementar uma funcao, definir aqui sua base/contrato. Depois de implementar e testar cada funcao, acrescentar uma entrada datada neste mesmo arquivo com: nome/ID, objetivo, arquivos alterados, contrato, dependencias/consumidores, testes e comandos, resultado/evidencia, commit SHA, estado (IMPLEMENTADO/TESTADO/INTEGRADO/VALIDADO) e proximo passo. Se uma funcao falhar, registrar a falha e o ultimo estado valido; nao apagar o historico. O usuario pode alterar requisitos e progresso diretamente neste TXT, e essas alteracoes passam a ser a referencia para esta area.
+
+
+================================================================
+CHECKPOINT 2026-12-20 — IDENTIDADE DO CACHE DE SINAIS DE IA
+ID: IA-CACHE-001
+Estado: IMPLEMENTADO; TESTES ADICIONADOS; EXECUCAO PENDENTE.
+
+OBJETIVO
+Impedir que o pipeline reutilize probabilidades acusticas BEATs antigas quando o backend/configuracao de analise muda.
+
+DIAGNOSTICO CONFIRMADO NO CODIGO
+- analysis/pipeline.py validava cache apenas por ANALYSIS_VERSION e duracao da midia.
+- As probabilidades BEATs sao armazenadas junto com as caracteristicas de audio no mesmo NPZ.
+- Desativar/trocar backend ou mudar a configuracao de deteccao de cenas podia deixar dados anteriores elegiveis para reutilizacao.
+
+ALTERACOES
+- ai/beats.py: adicionado BEATsBackend.cache_identity(), que identifica caminho, tamanho e mtime_ns do checkpoint, janela e hop. Nao recalcula SHA-256 de centenas de MB em cada analise.
+- analysis/pipeline.py: ANALYSIS_VERSION passou de 6 para 7; criada _feature_signature(); _meta_ok agora exige assinatura igual; _save_features grava assinatura.
+- A assinatura considera BEATs ativo/inativo, identidade do backend e opcao scene_detector_enabled.
+- tests/test_analysis.py: adicionado test_feature_cache_is_invalidated_when_optional_analysis_changes.
+
+CONTRATO
+- Cache so e reutilizado quando versao, duracao e assinatura das opcoes/modelos que geram os sinais correspondem.
+- Backend desativado nao deve reutilizar probabilidades BEATs de uma analise anterior.
+- Alteracao de checkpoint BEATs detectada por stat do arquivo invalida a assinatura.
+- Cache antigo sem assinatura e invalidado pela versao 7.
+
+TESTES
+- Teste novo adicionado, ainda sem execucao confirmada neste checkpoint.
+- Nenhum teste Windows/Qt/GPU e declarado como aprovado.
+- CI ainda precisa ser executada nesta branch.
+
+COMMITS
+- ai/beats.py: 82e2f415ba4b48393ff1cfd9d39ba3e7cf960206
+- analysis/pipeline.py: ff975f021cd427dcfdd14078d85b78053ba2394b
+- tests/test_analysis.py: 4910bedadd4ae446726bfd2ee8b7e56b97f72f73
+
+PENDENCIAS
+- Executar teste novo e suite de analise.
+- Confirmar cache invalidado em execucao real com BEATs instalado.
+- Rever assinaturas dos demais backends conforme forem integrados.
+
+PROXIMA FUNCAO
+IA-CACHE-002: verificar e padronizar identidade/versionamento de caches de transcricao, VAD e refinamento multimodal, sem duplicar cache por etapa.
+================================================================
