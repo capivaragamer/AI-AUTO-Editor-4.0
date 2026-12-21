@@ -30,17 +30,21 @@ if (-not (Test-Path (Join-Path $ffDir "ffmpeg.exe"))) {
     $zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
     Write-Host "Baixando o FFmpeg (gyan.dev, build 'essentials' com NVENC)..." -ForegroundColor Cyan
     Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
-    try {
-        $expected = (Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256").Content.Trim().Split(" ")[0]
-        $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
-        if ($expected.ToLower() -ne $actual.ToLower()) { throw "SHA-256 do FFmpeg não confere." }
-        Write-Host "SHA-256 do FFmpeg verificado." -ForegroundColor Green
-    } catch { Write-Warning "Não consegui verificar o SHA-256 do FFmpeg: $_" }
+    $checksumResponse = Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256"
+    $expected = [regex]::Match($checksumResponse.Content, "(?i)\\b[0-9a-f]{64}\\b").Value
+    if (-not $expected) { throw "O servidor não forneceu um SHA-256 válido para o FFmpeg. Compilação cancelada." }
+    $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+    if ($expected -ine $actual) { throw "SHA-256 do FFmpeg não confere. O arquivo baixado foi rejeitado e a compilação foi cancelada." }
+    Write-Host "SHA-256 do FFmpeg verificado." -ForegroundColor Green
     $tmp = Join-Path $env:TEMP "ffmpeg_extract"; if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
     Expand-Archive $zip -DestinationPath $tmp
     $bin = Get-ChildItem $tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-    Copy-Item $bin.FullName $ffDir; Copy-Item (Join-Path $bin.DirectoryName "ffprobe.exe") $ffDir
-    foreach ($lic in (Get-ChildItem $tmp -Recurse -Include "LICENSE*","README*" | Select-Object -First 2)) { Copy-Item $lic.FullName $ffDir }
+    if (-not $bin) { throw "O pacote verificado não contém ffmpeg.exe." }
+    $probe = Join-Path $bin.DirectoryName "ffprobe.exe"
+    if (-not (Test-Path $probe)) { throw "O pacote verificado não contém ffprobe.exe." }
+    Copy-Item $bin.FullName $ffDir -Force
+    Copy-Item $probe $ffDir -Force
+    foreach ($lic in (Get-ChildItem $tmp -Recurse -Include "LICENSE*","README*" | Select-Object -First 2)) { Copy-Item $lic.FullName $ffDir -Force }
 }
 
 # 3) Testes (o núcleo roda inteiro, sem precisar de GPU)
@@ -60,9 +64,13 @@ New-Item -ItemType Directory -Force -Path (Join-Path $app "ffmpeg") | Out-Null
 Copy-Item (Join-Path $ffDir "*") (Join-Path $app "ffmpeg") -Recurse -Force
 
 # 5) Verificação do que foi gerado
-& (Join-Path $app "AIAutoEditor.exe") --version
-Write-Host "Autoteste do executável (gera relatório em %APPDATA%\AIAutoEditor\logs\autoteste_relatorio.txt)..." -ForegroundColor Cyan
-& (Join-Path $app "AIAutoEditor.exe") --selftest | Select-Object -Last 6
+$exe = Join-Path $app "AIAutoEditor.exe"
+& $exe --version
+if ($LASTEXITCODE -ne 0) { throw "O executável foi gerado, mas falhou ao consultar a versão (código $LASTEXITCODE)." }
+Write-Host "Autoteste do executável (gera relatório em %APPDATA%\\AIAutoEditor\\logs\\autoteste_relatorio.txt)..." -ForegroundColor Cyan
+$selftestLog = Join-Path $root "build_selftest.log"
+& $exe --selftest 2>&1 | Tee-Object -FilePath $selftestLog | Select-Object -Last 12
+if ($LASTEXITCODE -ne 0) { throw "O autoteste do executável falhou (código $LASTEXITCODE). Pacote/instalador NÃO serão gerados. Consulte build_selftest.log." }
 
 # 6) Pacote portátil e instalador
 $zipOut = Join-Path $root "dist\AIAutoEditor-portatil-$version.zip"
