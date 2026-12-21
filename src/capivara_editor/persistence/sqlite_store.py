@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from pathlib import Path
 
 from capivara_editor.core.contracts import MediaAsset, MediaKind
@@ -11,7 +12,7 @@ from capivara_editor.core.project import Clip, Project, Track, TrackKind
 class ProjectStore:
     """SQLite store for projects and imported local media; writes are transactional."""
 
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
 
     def __init__(self, database: Path) -> None:
         self.database = Path(database)
@@ -22,8 +23,11 @@ class ProjectStore:
                 "CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
             )
             connection.execute(
-                "CREATE TABLE IF NOT EXISTS projects (project_id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL)"
+                "CREATE TABLE IF NOT EXISTS projects (project_id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL, saved_at REAL NOT NULL DEFAULT 0)"
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(projects)")}
+            if "saved_at" not in columns:
+                connection.execute("ALTER TABLE projects ADD COLUMN saved_at REAL NOT NULL DEFAULT 0")
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS media_assets (asset_id TEXT PRIMARY KEY, path TEXT NOT NULL, kind TEXT NOT NULL, duration REAL, width INTEGER, height INTEGER, fps REAL)"
             )
@@ -46,18 +50,12 @@ class ProjectStore:
             "frame_rate_num": project.frame_rate_num,
             "frame_rate_den": project.frame_rate_den,
             "tracks": [{
-                "track_id": track.track_id,
-                "name": track.name,
-                "kind": track.kind.value,
-                "muted": track.muted,
-                "locked": track.locked,
+                "track_id": track.track_id, "name": track.name, "kind": track.kind.value,
+                "muted": track.muted, "locked": track.locked,
                 "clips": [{
-                    "clip_id": clip.clip_id,
-                    "asset_id": clip.asset_id,
-                    "source_in": clip.source_in,
-                    "source_out": clip.source_out,
-                    "timeline_start": clip.timeline_start,
-                    "speed": clip.speed,
+                    "clip_id": clip.clip_id, "asset_id": clip.asset_id,
+                    "source_in": clip.source_in, "source_out": clip.source_out,
+                    "timeline_start": clip.timeline_start, "speed": clip.speed,
                     "muted": clip.muted,
                 } for clip in track.clips],
             } for track in project.tracks],
@@ -85,9 +83,10 @@ class ProjectStore:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                "INSERT INTO projects(project_id, name, payload, schema_version) VALUES(?, ?, ?, ?) "
-                "ON CONFLICT(project_id) DO UPDATE SET name=excluded.name, payload=excluded.payload, schema_version=excluded.schema_version",
-                (project.project_id, project.name, payload, self.SCHEMA_VERSION),
+                "INSERT INTO projects(project_id, name, payload, schema_version, saved_at) VALUES(?, ?, ?, ?, ?) "
+                "ON CONFLICT(project_id) DO UPDATE SET name=excluded.name, payload=excluded.payload, "
+                "schema_version=excluded.schema_version, saved_at=excluded.saved_at",
+                (project.project_id, project.name, payload, self.SCHEMA_VERSION, time.time()),
             )
 
     def load(self, project_id: str) -> Project:
@@ -98,9 +97,16 @@ class ProjectStore:
         if row is None:
             raise KeyError(f"projeto nao encontrado: {project_id}")
         payload, schema_version = row
-        if schema_version != self.SCHEMA_VERSION:
+        if schema_version not in {1, self.SCHEMA_VERSION}:
             raise RuntimeError(f"schema de projeto incompativel: {schema_version}")
         return self._decode(payload)
+
+    def load_latest(self) -> Project | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT project_id FROM projects ORDER BY saved_at DESC, rowid DESC LIMIT 1"
+            ).fetchone()
+        return self.load(row[0]) if row else None
 
     def save_asset(self, asset: MediaAsset) -> None:
         with self._connect() as connection:
@@ -131,6 +137,6 @@ class ProjectStore:
     def list_projects(self) -> list[tuple[str, str]]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT project_id, name FROM projects ORDER BY name COLLATE NOCASE"
+                "SELECT project_id, name FROM projects ORDER BY saved_at DESC, name COLLATE NOCASE"
             ).fetchall()
         return [(str(project_id), str(name)) for project_id, name in rows]

@@ -28,7 +28,8 @@ class MainWindow(QMainWindow):
             database = Path.home() / "AppData" / "Local" / "CapivaraAIEditor" / "editor.sqlite3"
         self.store = ProjectStore(database)
         self.library = MediaLibrary()
-        self.editor = Editor(project or Project(
+        restored = project or self.store.load_latest()
+        self.editor = Editor(restored or Project(
             "Novo projeto",
             (
                 Track("Video 1", TrackKind.VIDEO),

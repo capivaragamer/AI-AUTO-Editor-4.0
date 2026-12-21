@@ -16,6 +16,15 @@ def test_project_round_trip(tmp_path) -> None:
     assert store.list_projects() == [(project.project_id, "Teste")]
 
 
+def test_load_latest_returns_most_recent_saved_project(tmp_path) -> None:
+    store = ProjectStore(tmp_path / "projects.sqlite3")
+    older = Project("A")
+    newer = Project("B")
+    store.save(older)
+    store.save(newer)
+    assert store.load_latest() == newer
+
+
 def test_media_asset_round_trip(tmp_path) -> None:
     store = ProjectStore(tmp_path / "projects.sqlite3")
     asset = MediaAsset("fingerprint", Path("C:/videos/gameplay.mp4"), MediaKind.VIDEO, 15.0, 1920, 1080, 60.0)

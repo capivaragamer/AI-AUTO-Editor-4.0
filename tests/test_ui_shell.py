@@ -24,7 +24,22 @@ def test_main_window_registers_media_and_renders_timeline(tmp_path: Path) -> Non
     window.close()
 
 
-def test_timeline_click_sets_playhead_and_selects_clip() -> None:
+def test_main_window_restores_saved_project_and_library(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    database = tmp_path / "restore.sqlite3"
+    project = Project("Persistente", (Track("Video 1", TrackKind.VIDEO),))
+    first = MainWindow(database, project)
+    asset = MediaAsset("restore-asset", tmp_path / "restored.mp4", MediaKind.VIDEO, 5.0)
+    first.register_asset(asset)
+    first.store.save(project)
+    first.close()
+    reopened = MainWindow(database)
+    assert reopened.editor.project == project
+    assert reopened.media_list.count() == 1
+    reopened.close()
+
+
+def test_timeline_click_sets_playhead_without_losing_selection() -> None:
     app = QApplication.instance() or QApplication([])
     track = Track("Video 1", TrackKind.VIDEO, (Clip("asset", 0, 5, 0, clip_id="clip"),))
     widget = TimelineWidget()
@@ -32,9 +47,9 @@ def test_timeline_click_sets_playhead_and_selects_clip() -> None:
     widget.resize(1200, 250)
     widget.show()
     app.processEvents()
-    # A click inside the clip body selects it; clicking an empty area moves the playhead.
     QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(150 + 80 * 2, 36 + 25))
     assert widget.selected_clip == (track.track_id, "clip")
-    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(150 + 80 * 7, 36 + 25))
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(150 + 80 * 7, 15))
     assert widget.playhead == 7
+    assert widget.selected_clip == (track.track_id, "clip")
     widget.close()
