@@ -66,9 +66,9 @@ class AsyncRenderer:
         return self._render(t, *self.size)
 
     def _render(self, t: float, w: int, h: int) -> np.ndarray:
-        fps = self.comp.p.settings.fps
-        revision = self.revision
         comp = self.comp
+        fps = comp.p.settings.fps
+        revision = self.revision
         key = (revision, round(t * fps), w, h)
         with self._cache_lock:
             fr = self._lru.get(key)
