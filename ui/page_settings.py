@@ -24,9 +24,9 @@ SHORTCUT_LABELS = {
 
 
 class SettingsPage(QWidget):
-    def __init__(self, services, parent: QWidget | None = None) -> None:
+    def __init__(self, services, preview=None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.sv, self.ctx = services, services.ctx
+        self.sv, self.ctx, self.preview = services, services.ctx, preview
         self.cfg = self.ctx.settings
         root = QHBoxLayout(self)
         root.setContentsMargins(20, 16, 20, 12)
@@ -202,11 +202,26 @@ class SettingsPage(QWidget):
         self.sizes.setText(" · ".join(f"{k}: {v / 2**20:.0f} MB" for k, v in s.items()) + f"  (total {sum(s.values()) / 2**30:.2f} GB)")
 
     def _clear(self, kind) -> None:
-        if QMessageBox.question(self, "Limpar cache", "Apagar este cache? Ele será recriado quando preciso (a análise e as prévias podem demorar de novo).") == QMessageBox.Yes:
-            freed = self.ctx.cache.clear(kind)
+        if QMessageBox.question(self, "Limpar cache", "Apagar este cache? Ele será recriado quando preciso (a análise e as prévias podem demorar de novo).") != QMessageBox.Yes:
+            return
+        active = self.ctx.tasks.active()
+        if active:
+            QMessageBox.warning(self, "Cache em uso", "Aguarde as tarefas terminarem antes de limpar o cache:\n" +
+                                "\n".join(f"• {task.name}" for task in active[:6]))
+            return
+        if self.preview is not None:
+            if not self.preview.prepare_cache_clear():
+                QMessageBox.warning(self, "Prévia em uso", "A prévia ainda está usando arquivos do cache. Aguarde alguns segundos e tente novamente.")
+                return
+        else:
             self.ctx.pcm.close()
-            self._sizes()
-            self.sv.toast("ok", f"{freed / 2**20:.0f} MB liberados.")
+        try:
+            freed = self.ctx.cache.clear(kind)
+        finally:
+            if self.preview is not None:
+                self.preview.after_cache_clear()
+        self._sizes()
+        self.sv.toast("ok", f"{freed / 2**20:.0f} MB liberados.")
 
     def _proxy(self, v) -> None:
         p = self.cfg.proxy
