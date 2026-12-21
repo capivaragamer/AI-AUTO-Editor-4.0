@@ -194,7 +194,8 @@ class MontagePanel(QWidget):
     def generate(self, mode: str, allow_reuse: bool = False, silent: bool = False) -> None:
         ctx = self.ctx
         if not ctx.project.moments:
-            QMessageBox.information(self, "Analise um vídeo primeiro", "Ainda não há momentos analisados. Importe um vídeo e use “Analisar” (ou aguarde a análise automática).")
+            if not silent:
+                QMessageBox.information(self, "Analise um vídeo primeiro", "Ainda não há momentos analisados. Importe um vídeo e use “Analisar” (ou aguarde a análise automática).")
             return
         self._save()
         QApplication.setOverrideCursor(Qt.WaitCursor)
