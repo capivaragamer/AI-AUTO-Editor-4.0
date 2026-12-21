@@ -19,6 +19,8 @@ from editor.model import MediaRef, Project
 from history.store import UsageHistory
 from media.pcm import PcmCache
 from projects.autosave import AutoSaver
+from projects.persistence import _read_project_file
+from app.version import APP_ID, PROJECT_SCHEMA
 from render.exporter import Exporter
 
 
@@ -78,6 +80,15 @@ class CascadeReliabilityTests(unittest.TestCase):
         self.assertFalse(sync_saver.tick(project))
         self.assertNotIn(project.id, sync_saver._last_tick_rev)
         self.assertIn("síncrona", sync_saver.last_error)
+
+    def test_project_loader_rejects_future_schema_without_overwriting_it(self):
+        path = self.tmp / "future.aae"
+        path.write_text(
+            __import__("json").dumps({"app": APP_ID, "schema": PROJECT_SCHEMA + 1, "project": Project().to_dict()}),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "Atualize o AI AUTO EDITOR"):
+            _read_project_file(path)
 
     def test_history_database_uses_busy_timeout_and_full_sync(self):
         history = UsageHistory(self.tmp / "history" / "usage.db")
