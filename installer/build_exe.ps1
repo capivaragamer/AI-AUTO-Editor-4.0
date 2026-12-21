@@ -31,7 +31,7 @@ if (-not (Test-Path (Join-Path $ffDir "ffmpeg.exe"))) {
     Write-Host "Baixando o FFmpeg (gyan.dev, build 'essentials' com NVENC)..." -ForegroundColor Cyan
     Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
     $checksumResponse = Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256"
-    $expected = [regex]::Match($checksumResponse.Content, "(?i)\\b[0-9a-f]{64}\\b").Value
+    $expected = [regex]::Match($checksumResponse.Content, "(?i)\b[0-9a-f]{64}\b").Value
     if (-not $expected) { throw "O servidor não forneceu um SHA-256 válido para o FFmpeg. Compilação cancelada." }
     $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
     if ($expected -ine $actual) { throw "SHA-256 do FFmpeg não confere. O arquivo baixado foi rejeitado e a compilação foi cancelada." }
@@ -67,7 +67,7 @@ Copy-Item (Join-Path $ffDir "*") (Join-Path $app "ffmpeg") -Recurse -Force
 $exe = Join-Path $app "AIAutoEditor.exe"
 & $exe --version
 if ($LASTEXITCODE -ne 0) { throw "O executável foi gerado, mas falhou ao consultar a versão (código $LASTEXITCODE)." }
-Write-Host "Autoteste do executável (gera relatório em %APPDATA%\\AIAutoEditor\\logs\\autoteste_relatorio.txt)..." -ForegroundColor Cyan
+Write-Host "Autoteste do executável (gera relatório em %APPDATA%\AIAutoEditor\logs\autoteste_relatorio.txt)..." -ForegroundColor Cyan
 $selftestLog = Join-Path $root "build_selftest.log"
 & $exe --selftest 2>&1 | Tee-Object -FilePath $selftestLog | Select-Object -Last 12
 if ($LASTEXITCODE -ne 0) { throw "O autoteste do executável falhou (código $LASTEXITCODE). Pacote/instalador NÃO serão gerados. Consulte build_selftest.log." }
