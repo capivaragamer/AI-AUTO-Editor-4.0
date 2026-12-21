@@ -179,9 +179,8 @@ class PreviewAudio:
             self._token.cancel()
             thread = self._thread
         if thread is not None and thread.ident is not None and thread is not threading.current_thread():
-            thread.join(timeout=15.0)
-            if thread.is_alive():
-                log.error("a thread de áudio da prévia não encerrou após o cancelamento")
+            # O worker usa PCM/cache compartilhado; não liberar esses recursos antes de terminar.
+            thread.join()
 
     def _kick(self) -> None:
         with self._lock:
