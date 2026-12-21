@@ -2,55 +2,49 @@ AI AUTO EDITOR — CHECKPOINT CENTRAL CLEAN-ROOM
 Repositorio: capivaragamer/AI-AUTO-Editor-4.0
 Branch ativa: rebuild/clean-room
 Versao: 5.0.0.dev0
-HEAD deste checkpoint: atualizado no commit que acompanha este arquivo
-Base auditada: 29e0d08077a1a4fb660c460690a79af5dd9086a7 (2026-12-21)
+Atualizacao: 2026-12-21
+Ultimo commit de codigo: 3521ee75a3666b3a1285e9fa9612baae3f940f4d
 
 DECISAO DE ARQUITETURA
-A implementacao antiga nao e base da nova versao. A branch clean-room possui uma arvore de codigo nova e nao importa nem copia os modulos Python antigos. O historico Git anterior permanece apenas como ancestral. A main sera substituida somente depois da integracao e validacao da nova versao.
+A implementacao antiga nao e base da nova versao. A branch clean-room possui arvore de codigo nova e nao importa nem copia os modulos Python antigos. A main permanece preservada e nao deve ser substituida ate a validacao completa.
 
-ESTADO REAL IMPLEMENTADO
-- Pacote Python 3.12, PySide6 e CI Windows.
+IMPLEMENTADO
 - Dominio Project/Track/Clip, invariantes, comandos de edicao e undo/redo.
 - Timeline Qt com selecao, playhead, drag, trim, split e seek.
 - SQLite transacional para projetos e biblioteca; restauracao do projeto mais recente.
 - Importacao local, ffprobe, fingerprint BLAKE2b e deduplicacao.
-- Preview Qt Multimedia e pre-render de timeline em background.
-- Render FFmpeg com multiplas faixas, gaps, trim, velocidade, audio embutido/externo, mixagem e limitador.
-- Export MP4 com NVENC e fallback libx264, worker, cancelamento e verificacao ffprobe.
-- Contratos de evidencias e EventScorer para combinar sinais ja produzidos; fala generica/musica nao sao evidencias positivas de acao.
-- Adaptador de extracao de audio FFmpeg, Silero VAD, Faster-Whisper e BEATs AudioSet.
-- Adaptador YOLO11/Ultralytics com tracking opcional ByteTrack.
-- ModelStore com download local, cancelamento, verificacao opcional de tamanho/SHA-256; catalogo atual inclui checkpoint BEATs.
-- MontageBuilder/MontageService com rascunho editavel, contexto e historico anti-repeticao para segmentos marcados como publicados.
+- Preview Qt Multimedia e render FFmpeg com multiplas faixas, gaps, trim, velocidade, audio e NVENC/fallback libx264.
+- Adaptadores locais para Silero VAD, Faster-Whisper, BEATs AudioSet e YOLO11/ByteTrack.
+- EventScorer e MontageService com historico anti-repeticao para segmentos explicitamente publicados.
+- AnalysisOrchestrator: sequencia audio -> visao -> fusao de evidencias -> montagem editavel.
+- Modelos pesados sao descarregados entre etapas; cancelamento cooperativo e worker Qt em thread separada.
+- Botao "Analisar e montar com IA" na interface, com relatorio de modelos/avisos e carregamento da montagem na timeline.
+- Dependencia silero-vad incluida no extra [ai].
+- Testes unitarios para contratos do orquestrador, ausencia de modelos e cancelamento.
 
-VALIDACAO AUTOMATICA
-- Commit auditado: 29e0d08077a1a4fb660c460690a79af5dd9086a7.
-- GitHub Actions "Clean-room Windows validation": SUCCESS.
-- 72 testes passaram em Windows CI em 3.28s; inclui FFmpeg real com audio/video sinteticos e testes unitarios com modelos/backend simulados.
-- IMPORTANTE: os testes nao baixam nem executam pesos reais BEATs/YOLO/Whisper, nao validam inferencia CUDA/NVENC fisica, nem a qualidade em gameplay real. CI verde nao comprova funcionamento real dos modelos.
+LIMITES FUNCIONAIS AINDA ABERTOS
+1. A CI Windows ainda precisa concluir para o commit 3521ee75a3666b3a1285e9fa9612baae3f940f4d.
+2. Nenhum peso real BEATs/Whisper/YOLO foi validado no computador do usuario com RTX 3070.
+3. O checkpoint BEATs possui download no ModelStore, mas o download remoto OneDrive e hash ainda nao foram validados no Windows.
+4. YOLO11s exige arquivo local models/vision/yolo11s.pt; ainda nao ha gerenciador visual/download integrado para esse peso.
+5. YOLO COCO reconhece objetos, mas nao prova kills, explosoes, colisao ou humor. Presenca de carro/aviao nao e convertida automaticamente em evento final.
+6. A evidencia visual atual e limitada; nao existe ainda Qwen3-VL ligado para interpretacao contextual de frames, leitor de HUD/kill-feed, nem modelo temporal especializado VideoMAE.
+7. BEATs pode identificar classes acusticas, mas fala generica/musica nao sao consideradas acao; evidencia sonora isolada pode nao atingir os limiares do scorer.
+8. A montagem pode resultar vazia quando nenhuma evidencia multimodal confiavel ultrapassa o limiar. Isso e preferivel a inventar destaques.
+9. Ainda faltam validacao de qualidade em gameplay real (GTA/Battlefield/CoD), stress de VRAM, export com arquivos OBS reais e build/installer final.
 
-LACUNAS CRITICAS CONFIRMADAS NA AUDITORIA
-1. MainWindow nao instancia nem chama AudioAnalysisService, YOLODetector, EventScorer ou MontageService. A analise IA e a montagem automatica nao estao ligadas a interface.
-2. AudioAnalysisService chama VAD, Whisper e BEATs, mas BEATs e opcional e fica desativado quando nao e injetado.
-3. Nao existe ainda amostrador de frames de video que percorra o gameplay e transforme deteccoes YOLO em Evidence. YOLO e um adaptador isolado.
-4. Evidencias de audio nao chegam ao EventScorer nem ao MontageService no fluxo do aplicativo.
-5. Nao existe orquestrador unico para controlar ordem, cancelamento, cache, carregamento/descarregamento e orcamento compartilhado de VRAM. Whisper e BEATs podem permanecer residentes ao mesmo tempo; YOLO tambem nao participa de uma politica global.
-6. Silero VAD era importado pelo codigo, mas faltava no extra opcional [ai]; dependencia adicionada neste checkpoint.
-7. ModelStore ainda nao possui tela de gerenciamento de modelos. O catalogo nao cobre todos os modelos planejados.
-8. Download remoto real do checkpoint BEATs via OneDrive e SHA-256 ainda nao foi comprovado; testes do ModelStore usam arquivo file:// local.
-9. Qwen3-VL, VideoMAE e leitor de kill-feed/HUD nao estao implementados. Nao declarar que esses modelos estao instalados ou funcionais.
-10. Checkpoint anterior estava desatualizado e dizia que nao havia extratores de IA, apesar dos adaptadores ja existirem.
+POLITICA DE GPU
+O orquestrador executa VAD, Whisper, BEATs e YOLO em etapas sequenciais, descarregando cada adaptador apos seu uso. A politica reduz concorrencia de VRAM, mas nao substitui teste real CUDA/RTX 3070 nem medicao de pico de memoria.
 
-PROXIMA ORDEM DE TRABALHO
-1. Implementar um AnalysisOrchestrator unico, com estados, cancelamento e erros tipados.
-2. Implementar politica compartilhada de VRAM: uma carga GPU pesada por vez por padrao; descarregar/limpar antes de trocar de modelo; fallback CPU explicito e registrado.
-3. Criar amostragem temporal de frames e converter deteccoes visuais em evidencias tipadas; nao inferir kill/explosao apenas por classe de objeto.
-4. Unificar evidencias de audio e video, aplicar EventScorer e entregar candidatos ao MontageService.
-5. Ligar a analise/montagem a UI por worker Qt sem bloquear a interface; rascunho deve virar projeto/timeline editavel.
-6. Adicionar gerenciamento local de modelos, progresso, cancelamento, validacao de hash/tamanho e diagnostico de CUDA.
-7. Validar downloads e inferencia com pesos reais em Windows/RTX 3070; testar gameplay de GTA/Battlefield/CoD com falsos positivos e falsos negativos documentados.
-8. So depois avaliar Qwen3-VL/VideoMAE conforme VRAM, custo e beneficio; nao carregar todos os modelos simultaneamente.
-9. Revalidar render/preview em arquivos OBS reais, gerar executavel/instalador e somente entao integrar na main.
+PROXIMAS ENTREGAS
+1. Obter CI verde do commit 3521ee75a3666b3a1285e9fa9612baae3f940f4d; corrigir qualquer falha antes de seguir.
+2. Implementar gerenciador local de modelos com download/progresso/cancelamento e validacao de hashes para artefatos verificaveis.
+3. Integrar modelo de visao contextual Qwen3-VL em modo de frames candidatos, com saida estruturada e limiar conservador, apos confirmar compatibilidade real com Windows/Python 3.12/8 GB VRAM.
+4. Adicionar leitura configuravel de HUD/kill-feed e sinais temporais para colisao, queda de aeronave e explosao; nao inferir eventos por objeto isolado.
+5. Criar conjunto de gameplay rotulado e medir falsos positivos/falsos negativos; ajustar scorer com evidencias reais.
+6. Testar inferencia, descarregamento, cancelamento e memoria no PC Windows/RTX 3070.
+7. Validar timeline/editabilidade, preview, export NVENC e instalador no Windows.
+8. Integrar na main somente depois de todos os gates anteriores.
 
 NAO DECLARAR PRONTO
-O editor manual, a persistencia e o caminho de exportacao possuem implementacao e testes. O produto completo de IA, montagem automatica integrada, validacao em RTX 3070 real e instalador final ainda nao estao prontos.
+O pipeline de orquestracao foi conectado a UI, mas ainda e uma primeira integracao funcional. O produto completo de IA, validacao de pesos reais e executavel final nao estao prontos.
