@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from analysis.signals_visual import VisualFeatures, visual_events
-from app.tasks import CancelToken
+from app.tasks import CancelToken, TaskManager
 from cache.manager import CacheManager, KINDS
 from editor.model import MediaRef, Project
 from history.store import UsageHistory
@@ -131,6 +131,26 @@ class CascadeReliabilityTests(unittest.TestCase):
         self.assertTrue(pcm.ready(media))
         self.assertEqual(float(np.abs(pcm.slice(media, 0.0, 10)).max()), 0.0)
         pcm.close()
+
+    def test_parallel_task_progress_never_moves_backwards(self):
+        manager = TaskManager(max_workers=1)
+        values = []
+        manager.add_listener(lambda info: values.append(info.progress))
+
+        def worker(token, progress):
+            progress(0.8, "etapa avançada")
+            progress(0.3, "callback atrasado")
+            return True
+
+        try:
+            manager.submit("progresso", worker)
+            deadline = time.time() + 5
+            while manager.active() and time.time() < deadline:
+                time.sleep(0.01)
+            self.assertFalse(manager.active(), "tarefa de teste não terminou")
+            self.assertTrue(all(b >= a for a, b in zip(values, values[1:])), values)
+        finally:
+            manager.shutdown(wait=True)
 
     def test_visual_motion_without_combat_evidence_is_not_action(self):
         n = 40
