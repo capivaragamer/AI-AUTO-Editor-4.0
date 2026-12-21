@@ -1,0 +1,46 @@
+AI AUTO EDITOR 4.0 — CONTROLE GERAL DE CHECKPOINTS
+Repositorio: capivaragamer/AI-AUTO-Editor-4.0
+Branch de trabalho: rebuild/full-architecture
+Commit-base conhecido: a3e39f6b7b230ac984c8d82ce6e8a5be1a544711
+Main: NAO ALTERAR. Nenhum merge sem autorizacao explicita.
+
+OBJETIVO
+Manter um registro persistente do estado real do projeto entre sessoes. Antes de alterar codigo, ler este arquivo e os checkpoints da area. Depois de cada etapa, atualizar o checkpoint correspondente e o REGISTRO_SESSOES.txt.
+
+REGRAS OBRIGATORIAS
+1. Nao afirmar que algo foi implementado, testado ou validado sem evidencia.
+2. Nao apagar ou substituir modulos inteiros sem inventario de dependencias e testes de caracterizacao.
+3. Preservar funcionalidades existentes, projetos antigos e compatibilidade Windows/Python 3.12.
+4. Fazer alteracoes pequenas, rastreaveis e na branch de trabalho.
+5. Registrar commit SHA, arquivos alterados, testes executados, resultado e pendencias.
+6. Separar testes unitarios, integracao real, Qt real, FFmpeg/NVENC e build Windows.
+7. Nao confundir stubs/simulacoes com testes reais.
+8. Se uma sessao terminar no meio de uma tarefa, registrar exatamente o ultimo passo concluido e o proximo passo seguro.
+9. Antes de retomar, consultar o HEAD atual da branch; este checkpoint pode estar desatualizado.
+10. Nao instalar modelos pesados automaticamente na inicializacao; downloads devem ser locais, explicitos e verificaveis.
+
+ESTADO INICIAL DESTE CHECKPOINT
+- Criado o documento de arquitetura docs/RECONSTRUCAO_INTEGRAL.md no commit a3e39f6.
+- Este commit/documentacao nao reconstruiu os modulos do aplicativo.
+- Inventario completo, auditoria de dependencias e reescrita de codigo: PENDENTES de verificacao/execucao.
+- Nenhum teste novo e nenhum build novo sao declarados por este checkpoint.
+
+ORDEM GERAL
+A. Confirmar branch/HEAD e ler arquitetura e auditoria existentes.
+B. Inventariar arquivos, entrypoints, imports, APIs e consumidores.
+C. Criar/rodar testes de caracterizacao.
+D. Corrigir/migrar subsistemas em etapas independentes.
+E. Executar testes unitarios e integrados.
+F. Validar build Windows e testes com GPU/arquivos reais quando disponiveis.
+G. Registrar evidencias e pendencias; nao fazer merge automaticamente.
+
+AREAS
+- 01_INTERFACE.txt
+- 02_LINHA_DO_TEMPO.txt
+- 03_IA_MONTAGEM_AUTOMATICA.txt
+- 04_MIDIA_AUDIO.txt
+- 05_PREVIEW_EXPORTACAO.txt
+- 06_BUILD_TESTES_MODELOS.txt
+- REGISTRO_SESSOES.txt
+
+Atualizar este arquivo quando houver mudanca de branch, marco arquitetural ou criterio geral.
