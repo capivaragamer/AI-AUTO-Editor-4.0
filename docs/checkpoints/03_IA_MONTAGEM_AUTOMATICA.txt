@@ -1,0 +1,54 @@
+CHECKPOINT — IA / ANALISE / MONTAGEM AUTOMATICA
+Projeto: AI Auto Editor 4.0
+Branch: rebuild/full-architecture
+Status inicial: MODELOS E PIPELINE PRECISAM SER CONFERIDOS NO CODIGO REAL.
+
+OBJETIVO FUNCIONAL
+Analisar gameplays de GTA, Battlefield e Call of Duty e encontrar momentos relevantes: combate, tiros, kills, explosoes, avioes caindo, colisoes, acidentes, momentos engracados, piadas e risadas. Evitar confundir loading/menu, musica ou fala comum com acao.
+
+MODELOS/COMPONENTES CITADOS EM AUDITORIA ANTERIOR — NAO ASSUMIR QUE ESTAO INTEGRADOS
+- BEATs: sinais/eventos de audio.
+- YOLO11x + ByteTrack: objetos e movimento; avaliar custo/VRAM e utilidade real.
+- Qwen3-VL Instruct: revisao visual de trechos candidatos; tres quadros por candidato conforme proposta anterior, nao analise temporal integral.
+- Qwen3-VL Thinking: usar apenas como segunda etapa quando necessario, se custo/latencia justificarem.
+- Faster-Whisper: transcricao.
+- Silero VAD: localizar fala.
+- VideoMAE V2 ViT-S: candidato experimental, nao obrigatorio.
+- InternVideo2.5 8B: auditoria anterior indicou que nao e adequado como requisito para RTX 3070 8 GB; revalidar antes de qualquer decisao.
+A lista acima e contexto de pesquisa, nao prova de instalacao, download, integracao ou funcionamento.
+
+REQUISITOS
+- GPU RTX 3070 8 GB como alvo principal, com fallback controlado para CPU.
+- Medir VRAM, latencia, memoria e taxa de processamento por modelo.
+- Carregar modelos sob demanda; descarregar quando nao usados.
+- Download local explicito na aba Modelos; nunca baixar pesos gigantes silenciosamente na inicializacao.
+- Se modelo opcional estiver ausente, pipeline alternativo deve continuar e informar limitacao.
+- Resultados tipados: classe/evento, timestamp, duracao, confianca, origem/evidencias e modelo/versao.
+- Sinais de audio/visual devem ser combinados; musica/fala isoladas nao podem virar acao automaticamente.
+- Deteccao temporal precisa percorrer o video; um VLM que analisa poucos quadros nao substitui detector temporal.
+- Montagem deterministica, diversidade de momentos e historico para evitar repetir sempre os mesmos trechos.
+- Permitir editar cortes manualmente depois da montagem automatica.
+
+AUDITORIA
+[ ] Inventariar todos os modelos, pesos, wrappers e versoes.
+[ ] Verificar imports, downloads, cache, licencas e requisitos CUDA.
+[ ] Confirmar dispositivo real usado em inferencia (GPU/CPU).
+[ ] Medir VRAM e descarregamento entre modelos.
+[ ] Rastrear pipeline completo: decode -> sinais -> candidatos -> classificacao -> score -> montagem.
+[ ] Testar loading/menu, gameplay, tiros, explosoes, musica, fala e humor.
+[ ] Confirmar que evidencias e confiancas chegam ao editor/timeline.
+[ ] Verificar diversidade e historico anti-repeticao.
+
+TESTES DE ACEITE
+[ ] Loading/menu com musica nao classificado como acao alta.
+[ ] Fala comum sem acao nao classificada como combate.
+[ ] Tiros/explosoes reais identificados em clipes de teste.
+[ ] Eventos visuais relevantes encontrados mesmo sem fala.
+[ ] Montagem nao repete continuamente o mesmo trecho.
+[ ] Cortes respeitam limites, duracao e transicoes.
+[ ] Modelo ausente/falha nao derruba todo o app.
+[ ] GPU/VRAM reportadas com evidencia.
+
+ESTADO INICIAL
+Nenhum modelo foi verificado por este checkpoint. Nenhum benchmark ou teste de gameplay foi executado por este arquivo.
+Registrar modelo/versao/hash, caminho de pesos, dispositivo, VRAM, latencia, dataset de teste, metricas e commit.
