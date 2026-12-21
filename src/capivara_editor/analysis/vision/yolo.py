@@ -52,6 +52,7 @@ class YOLODetector:
         self._model: Any = None
         self._torch: Any = None
         self.device_used: str | None = None
+        self.load_warning: str | None = None
 
     def load(self) -> None:
         if self._model is not None:
@@ -80,19 +81,37 @@ class YOLODetector:
         if device.startswith("cuda"):
             try:
                 free_bytes, _ = torch.cuda.mem_get_info(0)
+                free_mb = int(free_bytes / (1024 * 1024))
             except Exception as exc:
-                raise VisionModelError(f"nao foi possivel consultar VRAM: {exc}") from exc
-            free_mb = int(free_bytes / (1024 * 1024))
+                if self.settings.device == "cuda":
+                    raise VisionModelError(f"nao foi possivel consultar VRAM: {exc}") from exc
+                free_mb = 0
+                self.load_warning = f"VRAM indisponivel; usando CPU: {exc}"
             if free_mb < self.settings.minimum_free_vram_mb:
-                raise VisionModelError(
+                message = (
                     f"VRAM livre insuficiente: {free_mb} MB; "
-                    f"necessario reservar pelo menos {self.settings.minimum_free_vram_mb} MB."
+                    f"necessario pelo menos {self.settings.minimum_free_vram_mb} MB."
                 )
+                if self.settings.device == "cuda":
+                    raise VisionModelError(message)
+                self.load_warning = message + " Fallback para CPU."
+                device = "cpu"
         try:
             model = YOLO(str(weights))
             model.to(device)
         except Exception as exc:
-            raise VisionModelError(f"falha ao carregar YOLO: {exc}") from exc
+            if device.startswith("cuda") and self.settings.device == "auto":
+                self.load_warning = f"Falha ao carregar na GPU; fallback CPU: {exc}"
+                try:
+                    model = YOLO(str(weights))
+                    model.to("cpu")
+                    device = "cpu"
+                except Exception as cpu_exc:
+                    raise VisionModelError(
+                        f"falha ao carregar YOLO na GPU e CPU: {cpu_exc}"
+                    ) from cpu_exc
+            else:
+                raise VisionModelError(f"falha ao carregar YOLO: {exc}") from exc
         self._torch = torch
         self._model = model
         self.device_used = device

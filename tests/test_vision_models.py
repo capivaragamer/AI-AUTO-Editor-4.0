@@ -102,3 +102,30 @@ def test_yolo_rejects_invalid_frame(tmp_path) -> None:
     detector = YOLODetector(YOLOSettings(weights=weights, device="cpu"))
     with pytest.raises(ValueError, match="frame invalido"):
         detector.detect(None, 0)
+
+def test_yolo_auto_falls_back_to_cpu_when_vram_reserve_is_not_available(tmp_path, monkeypatch) -> None:
+    weights = tmp_path / "model.pt"
+    weights.write_bytes(b"weights")
+    devices = []
+
+    class FakeYOLO:
+        def __init__(self, path):
+            pass
+        def to(self, device):
+            devices.append(device)
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.cuda = types.SimpleNamespace(
+        is_available=lambda: True,
+        mem_get_info=lambda index: (128 * 1024**2, 8 * 1024**3),
+        empty_cache=lambda: None,
+    )
+    fake_ultralytics = types.ModuleType("ultralytics")
+    fake_ultralytics.YOLO = FakeYOLO
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(sys.modules, "ultralytics", fake_ultralytics)
+    detector = YOLODetector(YOLOSettings(weights=weights, device="auto"))
+    detector.load()
+    assert detector.device_used == "cpu"
+    assert devices == ["cpu"]
+    assert "Fallback para CPU" in detector.load_warning
