@@ -27,7 +27,7 @@ def test_load_latest_returns_most_recent_saved_project(tmp_path) -> None:
 
 def test_media_asset_round_trip(tmp_path) -> None:
     store = ProjectStore(tmp_path / "projects.sqlite3")
-    asset = MediaAsset("fingerprint", Path("C:/videos/gameplay.mp4"), MediaKind.VIDEO, 15.0, 1920, 1080, 60.0)
+    asset = MediaAsset("fingerprint", Path("C:/videos/gameplay.mp4"), MediaKind.VIDEO, 15.0, 1920, 1080, 60.0, True)
     store.save_asset(asset)
     assert store.list_assets() == (asset,)
 
