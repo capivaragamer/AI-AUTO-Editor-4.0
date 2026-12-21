@@ -34,6 +34,13 @@ class Report:
             self.trace_stream = self.path.open("ab")
             faulthandler.dump_traceback_later(120, repeat=True, file=self.trace_stream)
 
+    def close(self) -> None:
+        """Libera o arquivo usado pelo faulthandler (obrigatório no Windows)."""
+        faulthandler.cancel_dump_traceback_later()
+        if self.trace_stream is not None and not self.trace_stream.closed:
+            self.trace_stream.flush()
+            self.trace_stream.close()
+
     def _persist(self, line: str) -> None:
         print(line, flush=True)
         if self.path:
@@ -381,8 +388,5 @@ def _finish(rep: Report, home: Path) -> int:
         print(f"\nRelatório gravado em: {out}")
     final_line = f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)"
     rep._persist(final_line)
-    faulthandler.cancel_dump_traceback_later()
-    if rep.trace_stream is not None:
-        rep.trace_stream.flush()
-        rep.trace_stream.close()
+    rep.close()
     return 1 if rep.failed else 0
