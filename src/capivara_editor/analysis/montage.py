@@ -245,13 +245,22 @@ class MontageBuilder:
         merged: list[_Window] = []
         current = ordered[0]
         for item in ordered[1:]:
-            if item.start <= current.end + gap and max(current.end, item.end) - current.start <= max_duration:
+            if item.start <= current.end + gap:
                 combined_score = min(1.0, 1.0 - (1.0 - current.score) * (1.0 - item.score))
                 classes = tuple(dict.fromkeys((*current.event_classes, *item.event_classes)))
+                center = (
+                    current.center * current.score + item.center * item.score
+                ) / max(current.score + item.score, 1e-9)
+                union_start = current.start
+                union_end = max(current.end, item.end)
+                if union_end - union_start > max_duration:
+                    union_start = max(
+                        current.start,
+                        min(center - max_duration / 2, union_end - max_duration),
+                    )
+                    union_end = union_start + max_duration
                 current = _Window(
-                    current.start, max(current.end, item.end), combined_score,
-                    (current.center * current.score + item.center * item.score)
-                    / max(current.score + item.score, 1e-9),
+                    union_start, union_end, combined_score, center,
                     classes, (*current.explanations, *item.explanations),
                 )
             else:

@@ -73,3 +73,15 @@ def test_settings_reject_invalid_context_ratio() -> None:
         assert "context_ratio" in str(exc)
     else:
         raise AssertionError("configuracao invalida deveria ser rejeitada")
+
+def test_overlapping_events_never_create_overlapping_source_segments() -> None:
+    draft = MontageBuilder().build(
+        "gameplay", 80,
+        [event(EventClass.COMBAT, 20), event(EventClass.KILL, 25),
+         event(EventClass.EXPLOSION, 29)],
+        MontageSettings(target_duration_seconds=40, pre_roll_seconds=5, post_roll_seconds=7,
+                        context_ratio=0, min_clip_seconds=2, max_clip_seconds=14),
+    )
+    highlights = [item for item in draft.segments if item.highlight]
+    assert len(highlights) == 1
+    assert highlights[0].duration <= 14
