@@ -76,6 +76,32 @@ class AnalysisTests(Base):
     def pipeline(self, backend=None, refiner=None):
         return AnalysisPipeline(self.cache, self.profile, self.ai, speech_backend=backend, refiner=refiner)
 
+    def test_feature_cache_is_invalidated_when_optional_analysis_changes(self):
+        cfg = Settings()
+        hw = HardwareInfo(threads=4, ram_total_gb=8)
+        profile = build_profile(hw, cfg)
+        class BeatsBackendA:
+            pass
+        class BeatsBackendB:
+            pass
+
+        without_beats = AnalysisPipeline(self.cache, profile, cfg.ai)
+        with_beats = AnalysisPipeline(self.cache, profile, cfg.ai, beats_backend=BeatsBackendA())
+        with_other_beats = AnalysisPipeline(self.cache, profile, cfg.ai, beats_backend=BeatsBackendB())
+
+        cached_meta = {
+            "version": 7,
+            "duration": self.media.duration,
+            "feature_signature": with_beats._feature_signature(),
+        }
+        self.assertTrue(with_beats._meta_ok(cached_meta, self.media))
+        self.assertFalse(without_beats._meta_ok(cached_meta, self.media))
+        self.assertFalse(with_other_beats._meta_ok(cached_meta, self.media))
+
+        cfg.ai.scene_detector_enabled = not cfg.ai.scene_detector_enabled
+        changed_scene_config = AnalysisPipeline(self.cache, profile, cfg.ai, beats_backend=BeatsBackendA())
+        self.assertFalse(changed_scene_config._meta_ok(cached_meta, self.media))
+
     # ------------------------------------------------------------------ sinais
     def test_audio_events_find_action_without_confusing_music_or_speech(self):
         wav = self.tmp / "a.wav"
