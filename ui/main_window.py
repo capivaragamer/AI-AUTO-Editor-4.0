@@ -66,7 +66,7 @@ class MainWindow(QMainWindow):
         self.edit = EditPage(services, self.preview)
         self.pages = {"home": HomePage(services, self.actions), "edit": self.edit, "library": LibraryPage(services, self.edit),
                       "projects": ProjectsPage(services, self.actions), "models": ModelsPage(services), "export": ExportPage(services),
-                      "settings": SettingsPage(services), "about": AboutPage(services)}
+                      "settings": SettingsPage(services, self.preview), "about": AboutPage(services)}
         for k, _t, _i in NAV:
             self.stack.addWidget(self.pages[k])
         self.toast = Toast(self)
