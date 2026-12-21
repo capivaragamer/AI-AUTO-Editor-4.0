@@ -29,6 +29,7 @@ class AsyncRenderer:
         self.comp = compositor
         self.on_frame = on_frame
         self._cv = threading.Condition()
+        self._cache_lock = threading.RLock()
         self._pending: tuple[float, int, int] | None = None
         self._stop = False
         self._lru: OrderedDict[tuple, np.ndarray] = OrderedDict()
@@ -44,13 +45,17 @@ class AsyncRenderer:
         w, h = max(64, w - w % 2), max(36, h - h % 2)
         if (w, h) != self.size:
             self.size = (w, h)
-            self._lru.clear()
+            with self._cache_lock:
+                self._lru.clear()
 
     def invalidate(self, revision: int) -> None:
         # Geração monotônica: dois projetos diferentes podem ter a mesma revision.
         # Isso impede que quadros enfileirados do projeto anterior sejam aceitos.
-        self.revision = max(self.revision + 1, int(revision))
-        self._lru.clear()
+        with self._cv:
+            self.revision = max(self.revision + 1, int(revision))
+            self._pending = None
+            with self._cache_lock:
+                self._lru.clear()
 
     def request(self, t: float) -> None:
         with self._cv:
@@ -62,17 +67,23 @@ class AsyncRenderer:
 
     def _render(self, t: float, w: int, h: int) -> np.ndarray:
         fps = self.comp.p.settings.fps
-        key = (self.revision, round(t * fps), w, h)
-        fr = self._lru.get(key)
-        if fr is not None:
-            self._lru.move_to_end(key)
-            return fr
+        revision = self.revision
+        comp = self.comp
+        key = (revision, round(t * fps), w, h)
+        with self._cache_lock:
+            fr = self._lru.get(key)
+            if fr is not None:
+                self._lru.move_to_end(key)
+                return fr
         t0 = time.perf_counter()
-        fr = self.comp.render(t, w, h)
+        fr = comp.render(t, w, h)
         self.last_ms = (time.perf_counter() - t0) * 1000
-        self._lru[key] = fr
-        while len(self._lru) > self._cap:
-            self._lru.popitem(last=False)
+        with self._cache_lock:
+            # Não publique no cache uma renderização iniciada antes da troca de projeto.
+            if revision == self.revision:
+                self._lru[key] = fr
+                while len(self._lru) > self._cap:
+                    self._lru.popitem(last=False)
         return fr
 
     def _run(self) -> None:
@@ -96,7 +107,10 @@ class AsyncRenderer:
     def stop(self) -> None:
         with self._cv:
             self._stop = True
-            self._cv.notify()
+            self._pending = None
+            self._cv.notify_all()
+        if threading.current_thread() is not self._thread:
+            self._thread.join(timeout=10.0)
 
 
 class PreviewAudio:
