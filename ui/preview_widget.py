@@ -69,11 +69,16 @@ class PreviewController(QObject):
     def rebind(self) -> None:
         self.pause()
         self.audio.cancel()
+        was_source = self.source is not None
+        self.source = None
         self.compositor = Compositor(self.ctx.project, self.frames, self.ctx.cache)
+        self._timeline_comp = self.compositor
         self.renderer.comp = self.compositor
         self.audio = PreviewAudio(self.ctx.project, self.ctx.cache, self.ctx.pcm, self.ctx.settings.audio, self._on_audio_thread)
         self._audio_rev = -1
         self.position = 0.0
+        if was_source:
+            self.sourceChanged.emit(False)
         self.on_model_changed()
 
     def on_model_changed(self) -> None:
