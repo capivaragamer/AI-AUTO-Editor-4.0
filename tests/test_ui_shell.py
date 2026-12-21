@@ -1,10 +1,13 @@
 from pathlib import Path
 
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from capivara_editor.core.contracts import MediaAsset, MediaKind
-from capivara_editor.core.project import Project, Track, TrackKind
+from capivara_editor.core.project import Clip, Project, Track, TrackKind
 from capivara_editor.ui.main_window import MainWindow
+from capivara_editor.ui.timeline_widget import TimelineWidget
 
 
 def test_main_window_registers_media_and_renders_timeline(tmp_path: Path) -> None:
@@ -19,3 +22,19 @@ def test_main_window_registers_media_and_renders_timeline(tmp_path: Path) -> Non
     app.processEvents()
     assert window.timeline.width() > 0
     window.close()
+
+
+def test_timeline_click_sets_playhead_and_selects_clip() -> None:
+    app = QApplication.instance() or QApplication([])
+    track = Track("Video 1", TrackKind.VIDEO, (Clip("asset", 0, 5, 0, clip_id="clip"),))
+    widget = TimelineWidget()
+    widget.set_project(Project("Test", (track,)))
+    widget.resize(1200, 250)
+    widget.show()
+    app.processEvents()
+    # A click inside the clip body selects it; clicking an empty area moves the playhead.
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(150 + 80 * 2, 36 + 25))
+    assert widget.selected_clip == (track.track_id, "clip")
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(150 + 80 * 7, 36 + 25))
+    assert widget.playhead == 7
+    widget.close()

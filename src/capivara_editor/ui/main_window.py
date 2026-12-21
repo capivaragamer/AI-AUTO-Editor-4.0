@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMessageBox,
-    QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget,
 )
 
 from capivara_editor.core.contracts import MediaAsset, MediaKind
 from capivara_editor.core.project import Clip, Project, Track, TrackKind
-from capivara_editor.editing.commands import AddClip, Editor
+from capivara_editor.editing.commands import AddClip, Editor, MoveClip, SplitClip, TrimClip
 from capivara_editor.media.library import MediaLibrary
 from capivara_editor.persistence.sqlite_store import ProjectStore
 from capivara_editor.ui.timeline_widget import TimelineWidget
@@ -50,11 +52,14 @@ class MainWindow(QMainWindow):
         toolbar = QHBoxLayout()
         self.import_button = QPushButton("Importar mídia")
         self.add_button = QPushButton("Adicionar à timeline")
+        self.split_button = QPushButton("Dividir clipe")
+        self.undo_button = QPushButton("Desfazer")
+        self.redo_button = QPushButton("Refazer")
         self.save_button = QPushButton("Salvar projeto")
         self.status_label = QLabel("Pronto")
-        toolbar.addWidget(self.import_button)
-        toolbar.addWidget(self.add_button)
-        toolbar.addWidget(self.save_button)
+        for button in (self.import_button, self.add_button, self.split_button,
+                       self.undo_button, self.redo_button, self.save_button):
+            toolbar.addWidget(button)
         toolbar.addStretch(1)
         toolbar.addWidget(self.status_label)
         layout.addLayout(toolbar)
@@ -71,7 +76,10 @@ class MainWindow(QMainWindow):
         timeline_layout = QVBoxLayout(timeline_panel)
         timeline_layout.addWidget(QLabel("Timeline — edição manual"))
         self.timeline = TimelineWidget()
-        timeline_layout.addWidget(self.timeline)
+        self.timeline_scroll = QScrollArea()
+        self.timeline_scroll.setWidgetResizable(False)
+        self.timeline_scroll.setWidget(self.timeline)
+        timeline_layout.addWidget(self.timeline_scroll)
         timeline_layout.addStretch(1)
         splitter.addWidget(timeline_panel)
         splitter.setStretchFactor(1, 4)
@@ -80,7 +88,15 @@ class MainWindow(QMainWindow):
 
         self.import_button.clicked.connect(self._choose_media)
         self.add_button.clicked.connect(self._add_selected_media)
+        self.split_button.clicked.connect(self._split_selected_clip)
+        self.undo_button.clicked.connect(self._undo)
+        self.redo_button.clicked.connect(self._redo)
         self.save_button.clicked.connect(self._save_project)
+        self.timeline.clip_move_requested.connect(self._move_clip)
+        self.timeline.clip_trim_requested.connect(self._trim_clip)
+        self.timeline.playhead_changed.connect(lambda value: self.status_label.setText(f"Playhead: {value:.2f}s"))
+        QShortcut(QKeySequence.StandardKey.Undo, self, activated=self._undo)
+        QShortcut(QKeySequence.StandardKey.Redo, self, activated=self._redo)
 
     def _choose_media(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
@@ -132,6 +148,47 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Não foi possível adicionar", str(exc))
 
+    def _move_clip(self, track_id: str, clip_id: str, new_start: float) -> None:
+        try:
+            self.editor.execute(MoveClip(track_id, clip_id, new_start))
+            self._refresh_timeline()
+            self.status_label.setText("Clipe movido")
+        except Exception as exc:
+            self.status_label.setText(f"Movimento cancelado: {exc}")
+            self._refresh_timeline()
+
+    def _trim_clip(self, track_id: str, clip_id: str, source_in: float,
+                   source_out: float, timeline_start: float) -> None:
+        try:
+            self.editor.execute(TrimClip(track_id, clip_id, source_in, source_out, timeline_start))
+            self._refresh_timeline()
+            self.status_label.setText("Clipe aparado")
+        except Exception as exc:
+            self.status_label.setText(f"Recorte cancelado: {exc}")
+            self._refresh_timeline()
+
+    def _split_selected_clip(self) -> None:
+        selected = self.timeline.selected_clip
+        if selected is None:
+            self.status_label.setText("Selecione um clipe na timeline")
+            return
+        try:
+            self.editor.execute(SplitClip(selected[0], selected[1], self.timeline.playhead, str(uuid4())))
+            self._refresh_timeline()
+            self.status_label.setText("Clipe dividido")
+        except Exception as exc:
+            self.status_label.setText(f"Divisão cancelada: {exc}")
+
+    def _undo(self) -> None:
+        self.editor.undo()
+        self._refresh_timeline()
+        self.status_label.setText("Desfeito")
+
+    def _redo(self) -> None:
+        self.editor.redo()
+        self._refresh_timeline()
+        self.status_label.setText("Refeito")
+
     def _save_project(self) -> None:
         try:
             self.store.save(self.editor.project)
@@ -141,3 +198,4 @@ class MainWindow(QMainWindow):
 
     def _refresh_timeline(self) -> None:
         self.timeline.set_project(self.editor.project)
+        self.timeline.update()
