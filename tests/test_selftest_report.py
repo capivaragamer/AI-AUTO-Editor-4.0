@@ -13,23 +13,30 @@ class SelftestReportTests(unittest.TestCase):
             target = Path(tmp) / "selftest-live.log"
             with patch.dict(os.environ, {"AIAE_SELFTEST_LOG": str(target)}):
                 report = Report()
-                report.begin("Construir janela")
-                report.add("OK", "Construir janela", "janela criada")
-                saved = target.read_text(encoding="utf-8")
-            self.assertIn("[INICIO] Construir janela", saved)
-            self.assertIn("[OK   ] Construir janela", saved)
-            self.assertEqual(report.failed, 0)
+                try:
+                    report.begin("Construir janela")
+                    report.add("OK", "Construir janela", "janela criada")
+                    saved = target.read_text(encoding="utf-8")
+                    self.assertIn("[INICIO] Construir janela", saved)
+                    self.assertIn("[OK   ] Construir janela", saved)
+                    self.assertEqual(report.failed, 0)
+                finally:
+                    report.close()
 
     def test_report_counts_failures_and_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "selftest-live.log"
             with patch.dict(os.environ, {"AIAE_SELFTEST_LOG": str(target)}):
                 report = Report()
-                report.add("FALHA", "Exportação", "erro simulado")
-                report.add("PULOU", "Preview", "stub")
-            self.assertEqual(report.failed, 1)
-            self.assertEqual(report.skipped, 1)
-            self.assertIn("erro simulado", target.read_text(encoding="utf-8"))
+                try:
+                    report.add("FALHA", "Exportação", "erro simulado")
+                    report.add("PULOU", "Preview", "stub")
+                    saved = target.read_text(encoding="utf-8")
+                    self.assertEqual(report.failed, 1)
+                    self.assertEqual(report.skipped, 1)
+                    self.assertIn("erro simulado", saved)
+                finally:
+                    report.close()
 
 
 if __name__ == "__main__":
