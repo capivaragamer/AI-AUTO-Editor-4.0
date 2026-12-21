@@ -76,13 +76,15 @@ class MainWindow(QMainWindow):
         self.save_button = QPushButton("Salvar projeto")
         self.preview_timeline_button = QPushButton("Pré-visualizar timeline")
         self.analyze_button = QPushButton("Analisar e montar com IA")
+        self.cancel_analysis_button = QPushButton("Cancelar análise")
+        self.cancel_analysis_button.setEnabled(False)
         self.export_button = QPushButton("Exportar MP4")
         self.cancel_export_button = QPushButton("Cancelar exportação")
         self.cancel_export_button.setEnabled(False)
         self.status_label = QLabel("Pronto")
         for button in (self.import_button, self.add_button, self.split_button,
                        self.undo_button, self.redo_button, self.save_button,
-                       self.preview_timeline_button, self.analyze_button, self.export_button, self.cancel_export_button):
+                       self.preview_timeline_button, self.analyze_button, self.cancel_analysis_button, self.export_button, self.cancel_export_button):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         toolbar.addWidget(self.status_label)
@@ -121,6 +123,7 @@ class MainWindow(QMainWindow):
         self.save_button.clicked.connect(self._save_project)
         self.preview_timeline_button.clicked.connect(self._start_timeline_preview)
         self.analyze_button.clicked.connect(self._start_ai_analysis)
+        self.cancel_analysis_button.clicked.connect(self._cancel_ai_analysis)
         self.export_button.clicked.connect(self._start_export)
         self.cancel_export_button.clicked.connect(self._cancel_export)
         self.media_list.itemDoubleClicked.connect(self._preview_selected_media)
@@ -303,9 +306,12 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._analysis_thread is not None and self._analysis_thread.isRunning():
-            self.status_label.setText("A analise IA esta em andamento; aguarde a conclusao antes de fechar.")
-            event.ignore()
-            return
+            if self._analysis_worker is not None:
+                self._analysis_worker.cancel()
+            self.status_label.setText("Cancelando analise IA; aguarde o encerramento seguro.")
+            if not self._analysis_thread.wait(6000):
+                event.ignore()
+                return
         if self._export_thread is not None and self._export_thread.isRunning():
             self._export_cancel.set()
             if not self._export_thread.wait(6000):

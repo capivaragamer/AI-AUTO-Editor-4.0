@@ -82,6 +82,7 @@ def test_orchestrator_cancel_is_cooperative(tmp_path):
         tmp_path / "history.sqlite3",
         AnalysisConfig(enable_audio=False, enable_vision=False),
     )
+    # Cancellation is checked before any model or media work starts.
     orchestrator.cancel()
     from capivara_editor.analysis.orchestrator import AnalysisCancelled
     with pytest.raises(AnalysisCancelled):

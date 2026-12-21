@@ -70,6 +70,7 @@ class AnalysisOrchestrator:
         beats: BEATsAudioClassifier | None = None,
         vision: YOLODetector | None = None,
         scorer: EventScorer | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> None:
         self.config = config or AnalysisConfig()
         self.audio_extractor = audio_extractor
@@ -79,7 +80,7 @@ class AnalysisOrchestrator:
         self.vision = vision
         self.scorer = scorer or EventScorer()
         self.montage = MontageService(history_database)
-        self._cancel = threading.Event()
+        self._cancel = cancel_event or threading.Event()
         self._running = False
 
     def cancel(self) -> None:
@@ -245,7 +246,6 @@ class AnalysisOrchestrator:
         if not source.is_file():
             raise FileNotFoundError(source)
         self._running = True
-        self._cancel.clear()
         progress = on_progress or (lambda _message: None)
         warnings: list[str] = []
         models: list[str] = []

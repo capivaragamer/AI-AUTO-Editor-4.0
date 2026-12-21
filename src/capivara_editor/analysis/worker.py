@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Callable
 
@@ -25,10 +26,16 @@ class AnalysisWorker(QObject):
         self.duration_seconds = duration_seconds
         self.history_database = Path(history_database)
         self.config = config or AnalysisConfig()
+        self.cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
 
     @Slot()
     def run(self) -> None:
-        orchestrator = AnalysisOrchestrator(self.history_database, self.config)
+        orchestrator = AnalysisOrchestrator(
+            self.history_database, self.config, cancel_event=self.cancel_event,
+        )
         try:
             report = orchestrator.analyze(
                 self.asset_id, self.source, self.duration_seconds,
