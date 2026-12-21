@@ -101,6 +101,8 @@ class AnalysisTests(Base):
 
     # ------------------------------------------------------------------ pipeline completo (fala por energia)
     def test_pipeline_end_to_end_without_whisper(self):
+        # Este teste altera uma configuração compartilhada pela classe; restaura mesmo se falhar.
+        self.addCleanup(setattr, self.ai, "whisper_enabled", self.ai.whisper_enabled)
         self.ai.whisper_enabled = True
         class Missing:                       # Whisper "não instalado"
             model_name = "x"
