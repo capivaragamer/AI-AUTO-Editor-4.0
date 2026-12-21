@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 from uuid import uuid4
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMessageBox,
@@ -15,6 +16,8 @@ from capivara_editor.core.project import Clip, Project, Track, TrackKind
 from capivara_editor.editing.commands import AddClip, Editor, MoveClip, SplitClip, TrimClip
 from capivara_editor.media.library import MediaLibrary
 from capivara_editor.persistence.sqlite_store import ProjectStore
+from capivara_editor.render.ffmpeg import ExportResult, ExportSettings
+from capivara_editor.render.worker import ExportWorker
 from capivara_editor.ui.preview_widget import PreviewWidget
 from capivara_editor.ui.timeline_widget import TimelineWidget
 
@@ -29,6 +32,9 @@ class MainWindow(QMainWindow):
             database = Path.home() / "AppData" / "Local" / "CapivaraAIEditor" / "editor.sqlite3"
         self.store = ProjectStore(database)
         self.library = MediaLibrary()
+        self._export_thread: QThread | None = None
+        self._export_worker: ExportWorker | None = None
+        self._export_cancel = threading.Event()
         restored = project or self.store.load_latest()
         self.editor = Editor(restored or Project(
             "Novo projeto",
@@ -60,9 +66,13 @@ class MainWindow(QMainWindow):
         self.undo_button = QPushButton("Desfazer")
         self.redo_button = QPushButton("Refazer")
         self.save_button = QPushButton("Salvar projeto")
+        self.export_button = QPushButton("Exportar MP4")
+        self.cancel_export_button = QPushButton("Cancelar exportação")
+        self.cancel_export_button.setEnabled(False)
         self.status_label = QLabel("Pronto")
         for button in (self.import_button, self.add_button, self.split_button,
-                       self.undo_button, self.redo_button, self.save_button):
+                       self.undo_button, self.redo_button, self.save_button,
+                       self.export_button, self.cancel_export_button):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         toolbar.addWidget(self.status_label)
@@ -99,11 +109,13 @@ class MainWindow(QMainWindow):
         self.undo_button.clicked.connect(self._undo)
         self.redo_button.clicked.connect(self._redo)
         self.save_button.clicked.connect(self._save_project)
+        self.export_button.clicked.connect(self._start_export)
+        self.cancel_export_button.clicked.connect(self._cancel_export)
         self.media_list.itemDoubleClicked.connect(self._preview_selected_media)
         self.timeline.clip_selected.connect(self._preview_selected_clip)
         self.timeline.clip_move_requested.connect(self._move_clip)
         self.timeline.clip_trim_requested.connect(self._trim_clip)
-        self.timeline.playhead_changed.connect(lambda value: self.status_label.setText(f"Playhead: {value:.2f}s"))
+        self.timeline.playhead_changed.connect(self._on_playhead_changed)
         QShortcut(QKeySequence.StandardKey.Undo, self, activated=self._undo)
         QShortcut(QKeySequence.StandardKey.Redo, self, activated=self._redo)
 
@@ -149,6 +161,97 @@ class MainWindow(QMainWindow):
             self.preview.seek(round(clip.source_in * 1000))
         except Exception as exc:
             self.status_label.setText(f"Preview indisponível: {exc}")
+
+    def _on_playhead_changed(self, position: float) -> None:
+        self.status_label.setText(f"Playhead: {position:.2f}s")
+        selected = self.timeline.selected_clip
+        candidates = []
+        if selected is not None:
+            try:
+                track = self.editor.project.track(selected[0])
+                candidates.extend((track, clip) for clip in track.clips if clip.clip_id == selected[1])
+            except KeyError:
+                pass
+        if not candidates:
+            candidates.extend(
+                (track, clip)
+                for track in self.editor.project.tracks
+                if track.kind in {TrackKind.VIDEO, TrackKind.OVERLAY} and not track.muted
+                for clip in track.clips
+                if clip.timeline_start <= position < clip.timeline_end and not clip.muted
+            )
+        for track, clip in candidates:
+            if clip.timeline_start <= position < clip.timeline_end:
+                asset = next((item for item in self.store.list_assets() if item.asset_id == clip.asset_id), None)
+                if asset is not None:
+                    try:
+                        self.preview.load_media(asset.path)
+                        source_time = clip.source_in + (position - clip.timeline_start) * clip.speed
+                        self.preview.seek(round(source_time * 1000))
+                    except Exception as exc:
+                        self.status_label.setText(f"Preview indisponível: {exc}")
+                return
+
+    def _start_export(self) -> None:
+        if self._export_thread is not None and self._export_thread.isRunning():
+            return
+        output, _ = QFileDialog.getSaveFileName(
+            self, "Exportar vídeo", str(Path.home() / "Videos" / "Capivara_Export.mp4"),
+            "Vídeo MP4 (*.mp4)",
+        )
+        if not output:
+            return
+        if not output.lower().endswith(".mp4"):
+            output += ".mp4"
+        assets = {asset.asset_id: asset for asset in self.store.list_assets()}
+        settings = ExportSettings(Path(output), width=1920, height=1080, fps=60)
+        self._export_cancel.clear()
+        thread = QThread(self)
+        worker = ExportWorker(self.editor.project, assets, settings, self._export_cancel)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.log.connect(self.status_label.setText)
+        worker.finished.connect(self._export_succeeded)
+        worker.failed.connect(self._export_failed)
+        worker.finished.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(self._export_thread_finished)
+        self._export_thread = thread
+        self._export_worker = worker
+        self.export_button.setEnabled(False)
+        self.cancel_export_button.setEnabled(True)
+        self.status_label.setText("Preparando exportação…")
+        thread.start()
+
+    def _cancel_export(self) -> None:
+        if self._export_thread is not None and self._export_thread.isRunning():
+            self._export_cancel.set()
+            self.status_label.setText("Solicitando cancelamento da exportação…")
+
+    def _export_succeeded(self, result: ExportResult) -> None:
+        encoder = "NVENC" if result.used_nvenc else "CPU (libx264)"
+        self.status_label.setText(
+            f"Exportado: {result.output.name} · {encoder} · {result.duration_seconds:.1f}s"
+        )
+
+    def _export_failed(self, message: str) -> None:
+        self.status_label.setText(f"Exportação não concluída: {message}")
+
+    def _export_thread_finished(self) -> None:
+        self.export_button.setEnabled(True)
+        self.cancel_export_button.setEnabled(False)
+        self._export_worker = None
+        self._export_thread = None
+
+    def closeEvent(self, event) -> None:
+        if self._export_thread is not None and self._export_thread.isRunning():
+            self._export_cancel.set()
+            if not self._export_thread.wait(6000):
+                self.status_label.setText("Aguarde o encerramento seguro da exportação.")
+                event.ignore()
+                return
+        event.accept()
 
     def _add_selected_media(self) -> None:
         item = self.media_list.currentItem()

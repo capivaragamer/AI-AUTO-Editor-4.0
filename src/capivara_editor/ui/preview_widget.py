@@ -13,6 +13,7 @@ class PreviewWidget(QWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self._current_path: Path | None = None
         self.player = QMediaPlayer(self)
         self.audio_output = QAudioOutput(self)
         self.player.setAudioOutput(self.audio_output)
@@ -46,8 +47,11 @@ class PreviewWidget(QWidget):
         resolved = Path(path).expanduser().resolve()
         if not resolved.is_file():
             raise FileNotFoundError(f"arquivo de preview nao encontrado: {resolved}")
+        if self._current_path == resolved:
+            return
         self.player.stop()
         self.player.setSource(QUrl.fromLocalFile(str(resolved)))
+        self._current_path = resolved
         self.status_label.setText(resolved.name)
         self.position_slider.setValue(0)
 
