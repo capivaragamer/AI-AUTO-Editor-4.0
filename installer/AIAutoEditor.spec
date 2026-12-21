@@ -5,12 +5,14 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 datas, binaries, hidden = [(str(ROOT / "resources"), "resources")], [], []
-for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml"):
+for pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub", "pynvml",
+            # ctranslate2 carrega estas DLLs em runtime para Faster-Whisper CUDA.
+            "nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_runtime", "nvidia.nvjitlink"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hidden += h
-    except Exception:
-        pass                                   # pacote opcional ausente: o aplicativo cai no modo "fala por energia"
+    except Exception as exc:
+        print(f"[PyInstaller] pacote opcional não coletado ({pkg}): {exc}")
 hidden += collect_submodules("ui") + collect_submodules("timeline") + ["PySide6.QtMultimedia", "PySide6.QtTest"]
 
 a = Analysis([str(ROOT / "main.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,
