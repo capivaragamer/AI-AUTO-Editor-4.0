@@ -1,0 +1,35 @@
+REGISTRO DE SESSOES — AI AUTO EDITOR 4.0
+Branch: rebuild/full-architecture
+Manter historico cumulativo. Nao apagar entradas anteriores.
+
+FORMATO DE CADA SESSAO
+- Data:
+- Branch / commit inicial / commit final:
+- Objetivo:
+- Arquivos lidos:
+- Arquivos alterados:
+- Diagnostico comprovado:
+- Implementacao:
+- Testes executados e resultados:
+- Testes pendentes:
+- Riscos:
+- Proxima acao:
+
+============================================================
+SESSAO 2026-12-20 — PRIMEIRO CODIGO DA RECONSTRUCAO
+Commit inicial: 10adb09cab210e2922eb8f8545af36fb71990767
+Commit final conhecido: e013491071fc8fdfab10a1999f25849d633204f3
+Objetivo: iniciar implementacao real por uma funcao isolada da infraestrutura de IA.
+Arquivos lidos: inventario Git tree; docs/ARQUITETURA.md; docs/AUDITORIA_TECNICA_2026-12-20.md; ai/beats.py; ai/catalog.py; ai/vision.py; analysis/pipeline.py; analysis/events.py; analysis/moments.py; tests/test_analysis.py; requirements.txt; requirements-ai.txt; app/context.py.
+Arquivos alterados:
+- ai/beats.py: cache_identity() para identificar checkpoint e configuracao do BEATs.
+- analysis/pipeline.py: assinatura de cache, validacao da assinatura e versao 7.
+- tests/test_analysis.py: teste de invalidacao quando backend/opcoes mudam.
+- .github/workflows/rebuild-windows-tests.yml: suite automatica Windows para a branch.
+Diagnostico: cache anterior validava apenas versao global e duracao; nao distinguia backend BEATs ativo/inativo ou alteracao de configuracao do detector de cenas.
+Teste adicionado: test_feature_cache_is_invalidated_when_optional_analysis_changes.
+Testes executados: NENHUM confirmado nesta sessao.
+Resultado: codigo commitado; validacao pendente.
+Risco: identidade do checkpoint BEATs usa tamanho e mtime_ns (nao hash integral por analise); backend generico usa identidade da classe se nao expuser cache_identity().
+Proxima acao: conseguir executar CI/testes; revisar cache/identidade de Whisper, VAD e refinadores antes de novas alteracoes.
+============================================================
