@@ -108,3 +108,18 @@ def test_timeline_right_trim_emits_source_out_update() -> None:
     assert spy.at(0)[3] == 5.2
     assert spy.at(0)[4] == 0
     widget.close()
+
+def test_clicking_clip_positions_playhead_at_clicked_time() -> None:
+    app = QApplication.instance() or QApplication([])
+    track = Track("Video 1", TrackKind.VIDEO, (Clip("asset", 0, 5, 0, clip_id="clip"),))
+    widget = TimelineWidget()
+    widget.set_project(Project("Test", (track,)))
+    widget.resize(1200, 250)
+    widget.show()
+    app.processEvents()
+    spy = QSignalSpy(widget.playhead_changed)
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(150 + 80 * 2, 61))
+    assert widget.selected_clip == (track.track_id, "clip")
+    assert widget.playhead == 2.0
+    assert spy.count() == 1
+    widget.close()

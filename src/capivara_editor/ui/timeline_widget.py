@@ -118,6 +118,11 @@ class TimelineWidget(QWidget):
             self._drag_origin = clip.timeline_start
             self._drag_changed = False
             self.clip_selected.emit(track_id, clip.clip_id)
+            self._playhead = max(
+                clip.timeline_start,
+                min(clip.timeline_end, (x - self.HEADER_WIDTH) / self.PIXELS_PER_SECOND),
+            )
+            self.playhead_changed.emit(self._playhead)
         else:
             # Empty timeline/ruler click moves the playhead without losing clip selection.
             self._playhead = max(0.0, (x - self.HEADER_WIDTH) / self.PIXELS_PER_SECOND)

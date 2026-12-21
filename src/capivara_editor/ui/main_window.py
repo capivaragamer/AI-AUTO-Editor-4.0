@@ -169,7 +169,11 @@ class MainWindow(QMainWindow):
         if selected is not None:
             try:
                 track = self.editor.project.track(selected[0])
-                candidates.extend((track, clip) for clip in track.clips if clip.clip_id == selected[1])
+                candidates.extend(
+                    (track, clip) for clip in track.clips
+                    if clip.clip_id == selected[1]
+                    and clip.timeline_start <= position < clip.timeline_end
+                )
             except KeyError:
                 pass
         if not candidates:
