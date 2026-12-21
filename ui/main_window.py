@@ -402,6 +402,9 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         try:
+            # Cancele primeiro os workers: a prévia pode estar aguardando um lock PCM
+            # que um desses workers mantém. Só então aguarde o encerramento da prévia.
+            self.ctx.tasks.cancel_all()
             self.sv.begin_shutdown()
             self.preview.shutdown()
             self.ctx.settings.save()
