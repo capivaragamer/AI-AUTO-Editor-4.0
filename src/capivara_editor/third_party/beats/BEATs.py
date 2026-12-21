@@ -121,14 +121,21 @@ class BEATs(nn.Module):
             fbank_mean: float = 15.41663,
             fbank_std: float = 6.55582,
     ) -> torch.Tensor:
+        # Kaldi compliance feature extraction is performed on CPU; return features
+        # to the original device before the neural encoder runs.
+        original_device = source.device
+        source_cpu = source.detach().to("cpu")
         fbanks = []
-        for waveform in source:
+        for waveform in source_cpu:
             waveform = waveform.unsqueeze(0) * 2 ** 15
-            fbank = ta_kaldi.fbank(waveform, num_mel_bins=128, sample_frequency=16000, frame_length=25, frame_shift=10)
+            fbank = ta_kaldi.fbank(
+                waveform, num_mel_bins=128, sample_frequency=16000,
+                frame_length=25, frame_shift=10,
+            )
             fbanks.append(fbank)
         fbank = torch.stack(fbanks, dim=0)
         fbank = (fbank - fbank_mean) / (2 * fbank_std)
-        return fbank
+        return fbank.to(original_device)
 
     def extract_features(
             self,

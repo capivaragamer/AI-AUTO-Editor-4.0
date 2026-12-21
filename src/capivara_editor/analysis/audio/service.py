@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from capivara_editor.analysis.audio.beats import BEATsAudioClassifier
+from capivara_editor.analysis.event_scoring import Evidence
 from capivara_editor.analysis.audio.extract import AudioExtractor
 from capivara_editor.analysis.audio.vad import SileroVAD, SpeechInterval
 from capivara_editor.analysis.audio.whisper import (
@@ -15,7 +16,7 @@ from capivara_editor.analysis.audio.whisper import (
 class AudioAnalysisResult:
     transcription: TranscriptionResult
     speech_intervals: tuple[SpeechInterval, ...]
-    event_evidence: tuple
+    event_evidence: tuple[Evidence, ...]
 
 
 class AudioAnalysisService:

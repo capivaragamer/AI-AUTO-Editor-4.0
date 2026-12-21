@@ -129,7 +129,7 @@ class ModelStore:
 BEATS_AS2M_CPT1 = ModelArtifact(
     model_id="beats-audioset-as2m-cpt1",
     relative_path="audio/BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt",
-    url="https://1drv.ms/u/s!AqeByhGUtINrgcpoZecQbiXeaUjN8A?e=DasbeC",
+    url="https://1drv.ms/u/s!AqeByhGUtINrgcpoZecQbiXeaUjN8A?e=DasbeC&download=1",
     sha256="7f9362028ac6e5c049e8dc314d87e90e4f82a15a8e472deb56af55d7f9b34d6a",
     expected_size=363145291,
     minimum_vram_mb=1800,
