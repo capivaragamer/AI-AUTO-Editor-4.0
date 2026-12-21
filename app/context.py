@@ -197,15 +197,16 @@ class AppContext:
         progress(1.0, "Pronto")
         return out
 
-    def apply_prepared(self, info: dict) -> None:
-        m = self.project.media.get(info.get("id", ""))
+    def apply_prepared(self, info: dict, project: Project | None = None) -> None:
+        target = project or self.project
+        m = target.media.get(info.get("id", ""))
         if not m:
             return
-        with self.project.silent():
+        with target.silent():
             if info.get("thumb"):
-                self.project.update_media(m.id, thumb_path=info["thumb"])
+                target.update_media(m.id, thumb_path=info["thumb"])
             if info.get("proxy"):
-                self.project.update_media(m.id, proxy_path=info["proxy"])
+                target.update_media(m.id, proxy_path=info["proxy"])
 
     # ================================================================== análise
     def make_pipeline(self, with_llm: bool = True) -> AnalysisPipeline:
