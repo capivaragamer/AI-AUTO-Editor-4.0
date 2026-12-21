@@ -23,6 +23,7 @@ def test_import_and_duplicate_detection(tmp_path) -> None:
     assert first == second
     assert first.kind is MediaKind.VIDEO
     assert first.duration_seconds == 9.5
+    assert first.has_audio is True
 
 
 def test_reject_unsupported_extension(tmp_path) -> None:

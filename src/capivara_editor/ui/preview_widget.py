@@ -14,6 +14,7 @@ class PreviewWidget(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._current_path: Path | None = None
+        self._pending_seek_ms: int | None = None
         self.player = QMediaPlayer(self)
         self.audio_output = QAudioOutput(self)
         self.player.setAudioOutput(self.audio_output)
@@ -50,13 +51,20 @@ class PreviewWidget(QWidget):
         if self._current_path == resolved:
             return
         self.player.stop()
+        self._pending_seek_ms = None
         self.player.setSource(QUrl.fromLocalFile(str(resolved)))
         self._current_path = resolved
         self.status_label.setText(resolved.name)
         self.position_slider.setValue(0)
 
     def seek(self, milliseconds: int) -> None:
-        self.player.setPosition(max(0, milliseconds))
+        target = max(0, milliseconds)
+        duration = self.player.duration()
+        if duration <= 0:
+            self._pending_seek_ms = target
+            return
+        self._pending_seek_ms = None
+        self.player.setPosition(min(target, duration))
 
     def toggle_playback(self) -> None:
         if self.player.source().isEmpty():
@@ -74,6 +82,10 @@ class PreviewWidget(QWidget):
 
     def _duration_changed(self, duration: int) -> None:
         self.position_slider.setRange(0, max(0, duration))
+        if duration > 0 and self._pending_seek_ms is not None:
+            target = min(self._pending_seek_ms, duration)
+            self._pending_seek_ms = None
+            self.player.setPosition(target)
         self._update_time_label(self.player.position(), duration)
 
     def _state_changed(self, state: QMediaPlayer.PlaybackState) -> None:
