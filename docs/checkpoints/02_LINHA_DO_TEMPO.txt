@@ -1,0 +1,48 @@
+CHECKPOINT — EDITOR MANUAL / LINHA DO TEMPO
+Projeto: AI Auto Editor 4.0
+Branch: rebuild/full-architecture
+Status inicial: EXISTE implementacao anterior; auditoria integral ainda pendente.
+
+ESCOPO
+- Modelo do projeto e clips.
+- Timeline multifaixas, tracks, selecao e ferramentas.
+- Arrastar/mover clips, trim, split, ripple, snapping e zoom.
+- Selecao em caixa, playhead, marcadores e sincronizacao.
+- Undo/redo transacional.
+- Preview sincronizado com a timeline.
+- Persistencia e reabertura de projetos.
+
+CONTEXTO CONHECIDO
+- A arquitetura documentada anteriormente aponta editor.model.Project como fonte unica da verdade e editor.ops.Editor para operacoes transacionais. Confirmar no codigo atual antes de assumir.
+- Houve correcao anterior em timeline/controller.py para mouse_release sem mouseMove intermediario.
+- Testes anteriormente adicionados: test_release_position_alone_completes_clip_drag, test_release_position_alone_trims_clip_edge e test_release_position_alone_moves_clip_between_tracks.
+- Confirmar que esses testes ainda existem e passam na branch atual; nao presumir.
+
+REGRAS
+- Uma unica fonte de estado; UI/scene nao podem manter copias concorrentes.
+- Tempo de montagem e tempo do arquivo original devem ser explicitamente diferenciados.
+- Usar timebase/frame rate racional, evitando drift por float.
+- Operacoes de edicao devem ser transacionais e reversiveis.
+- Preservar compatibilidade com projetos existentes.
+
+AUDITORIA
+[ ] Mapear model, ops, controller, scene e widget.
+[ ] Mapear todas as operacoes e consumidores.
+[ ] Identificar duplicacao de estado e conversoes de tempo.
+[ ] Auditar sincronizacao timeline/preview/audio/export.
+[ ] Auditar undo/redo e persistencia.
+[ ] Criar testes de caracterizacao antes de refatorar.
+
+TESTES DE ACEITE
+[ ] Arrastar clips entre faixas.
+[ ] Trim nas duas bordas.
+[ ] Split e snapping.
+[ ] Selecao e multi-selecao.
+[ ] Undo/redo restaura estado completo.
+[ ] Zoom/scroll/playhead nao alteram posicoes indevidamente.
+[ ] Salvar/fechar/reabrir preserva timeline.
+[ ] Export corresponde exatamente ao arranjo da timeline.
+
+REGISTRO
+Nenhuma alteracao de codigo registrada neste checkpoint inicial.
+Ao concluir, registrar arquivos, testes, evidencias, commit SHA, pendencias e proximo passo.
