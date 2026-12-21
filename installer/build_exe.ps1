@@ -23,9 +23,8 @@ if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar as dependências." }
 & $vpy -m pip install -r requirements-gpu.txt
 if ($LASTEXITCODE -ne 0) { Write-Warning "Não consegui instalar as bibliotecas CUDA do Whisper (opcional). A transcrição usará a CPU." }
 
-# 2) FFmpeg (com NVENC) — baixado uma vez e verificado por SHA-256
+# 2) FFmpeg (com NVENC) — baixado e verificado por SHA-256 em toda compilação
 $ffDir = Join-Path $root "installer\ffmpeg"
-if (-not (Test-Path (Join-Path $ffDir "ffmpeg.exe"))) {
     New-Item -ItemType Directory -Force -Path $ffDir | Out-Null
     $zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
     Write-Host "Baixando o FFmpeg (gyan.dev, build 'essentials' com NVENC)..." -ForegroundColor Cyan
@@ -45,7 +44,7 @@ if (-not (Test-Path (Join-Path $ffDir "ffmpeg.exe"))) {
     Copy-Item $bin.FullName $ffDir -Force
     Copy-Item $probe $ffDir -Force
     foreach ($lic in (Get-ChildItem $tmp -Recurse -Include "LICENSE*","README*" | Select-Object -First 2)) { Copy-Item $lic.FullName $ffDir -Force }
-}
+
 
 # 3) Testes (o núcleo roda inteiro, sem precisar de GPU)
 if (-not $SkipTests) {
