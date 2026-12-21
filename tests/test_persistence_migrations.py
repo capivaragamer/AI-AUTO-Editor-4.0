@@ -18,3 +18,19 @@ def test_store_migrates_existing_media_table_without_audio_flag(tmp_path) -> Non
     asset = store.list_assets()[0]
     assert asset.asset_id == "legacy"
     assert asset.has_audio is False
+
+from capivara_editor.core.project import Project, Track, TrackKind
+
+
+def test_store_keeps_loading_projects_saved_with_schema_v2(tmp_path) -> None:
+    database = tmp_path / "schema-v2.sqlite3"
+    store = ProjectStore(database)
+    project = Project("Projeto legado", (Track("Video", TrackKind.VIDEO),))
+    store.save(project)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE projects SET schema_version=2 WHERE project_id=?",
+            (project.project_id,),
+        )
+    reopened = ProjectStore(database)
+    assert reopened.load(project.project_id) == project

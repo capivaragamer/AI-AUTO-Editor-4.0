@@ -100,7 +100,7 @@ class ProjectStore:
         if row is None:
             raise KeyError(f"projeto nao encontrado: {project_id}")
         payload, schema_version = row
-        if schema_version not in {1, self.SCHEMA_VERSION}:
+        if schema_version not in {1, 2, self.SCHEMA_VERSION}:
             raise RuntimeError(f"schema de projeto incompativel: {schema_version}")
         return self._decode(payload)
 

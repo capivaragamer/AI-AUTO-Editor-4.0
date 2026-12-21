@@ -120,8 +120,8 @@ class FFmpegExporter:
             asset = assets.get(clip.asset_id)
             if asset is None or not asset.path.is_file():
                 raise ExportError(f"arquivo de video ausente: {clip.asset_id}")
-            if asset.kind is MediaKind.AUDIO:
-                raise ExportError(f"arquivo de audio usado em faixa de video: {asset.path}")
+            if asset.kind is not MediaKind.VIDEO:
+                raise ExportError(f"faixa de video requer arquivo de video: {asset.path}")
             input_index = len(ordered_inputs)
             ordered_inputs.append((clip, asset, False))
             if asset.has_audio:
@@ -216,9 +216,11 @@ class FFmpegExporter:
             duration = float(json.loads(result.stdout)["format"]["duration"])
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ExportError("duracao do arquivo exportado nao pode ser verificada") from exc
-        if duration <= 0 or duration > expected_duration + 1.0:
+        tolerance = max(0.25, expected_duration * 0.005)
+        if duration <= 0 or abs(duration - expected_duration) > tolerance:
             raise ExportError(
-                f"duracao exportada inesperada: {duration:.3f}s (projeto {expected_duration:.3f}s)"
+                f"duracao exportada inesperada: {duration:.3f}s "
+                f"(projeto {expected_duration:.3f}s, tolerancia {tolerance:.3f}s)"
             )
 
     def export(
