@@ -91,7 +91,7 @@ def test_yolo_refuses_gpu_when_free_vram_is_below_reserve(tmp_path, monkeypatch)
     fake_ultralytics.YOLO = lambda path: None
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setitem(sys.modules, "ultralytics", fake_ultralytics)
-    detector = YOLODetector(YOLOSettings(weights=weights, minimum_free_vram_mb=1024))
+    detector = YOLODetector(YOLOSettings(weights=weights, device="cuda", minimum_free_vram_mb=1024))
     with pytest.raises(VisionModelError, match="VRAM livre insuficiente"):
         detector.load()
 
