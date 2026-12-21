@@ -28,6 +28,11 @@ class _FailingIO:
         return fut
 
 
+class _SyncFailingIO:
+    def save_async(self, project, backup=False):
+        raise OSError("falha síncrona ao serializar projeto")
+
+
 class CascadeReliabilityTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="aae_cascade_"))
@@ -66,6 +71,22 @@ class CascadeReliabilityTests(unittest.TestCase):
         self.assertTrue(saver.tick(project))
         self.assertNotIn(project.id, saver._last_tick_rev)
         self.assertIn("disco", saver.last_error)
+
+        sync_saver = AutoSaver(_SyncFailingIO(), interval_s=5)
+        sync_saver._last_attempt = 0.0
+        self.assertFalse(sync_saver.tick(project))
+        self.assertNotIn(project.id, sync_saver._last_tick_rev)
+        self.assertIn("síncrona", sync_saver.last_error)
+
+    def test_history_database_uses_busy_timeout_and_full_sync(self):
+        history = UsageHistory(self.tmp / "history" / "usage.db")
+        try:
+            busy_timeout = history._db.execute("PRAGMA busy_timeout").fetchone()[0]
+            synchronous = history._db.execute("PRAGMA synchronous").fetchone()[0]
+            self.assertEqual(busy_timeout, 15000)
+            self.assertEqual(synchronous, 2, "SQLite FULL sync deve estar ativo para proteger o histórico")
+        finally:
+            history.close()
 
     def test_nvenc_chunk_failure_does_not_cancel_user_token_before_cpu_fallback(self):
         exporter = object.__new__(Exporter)
