@@ -32,6 +32,7 @@ class AsyncRenderer:
         self._cache_lock = threading.RLock()
         self._pending: tuple[float, int, int] | None = None
         self._stop = False
+        self._rendering = False
         self._lru: OrderedDict[tuple, np.ndarray] = OrderedDict()
         self._cap = cache_frames
         self.size = (960, 540)
@@ -96,6 +97,7 @@ class AsyncRenderer:
                 t, w, h = self._pending
                 self._pending = None
                 rev = self.revision
+                self._rendering = True
             try:
                 fr = self._render(t, w, h)
                 self.rendered += 1
@@ -103,6 +105,20 @@ class AsyncRenderer:
                     self.on_frame(t, fr, rev)
             except Exception:
                 log.exception("falha ao renderizar o quadro da prévia")
+            finally:
+                with self._cv:
+                    self._rendering = False
+                    self._cv.notify_all()
+
+    def wait_idle(self, timeout: float = 10.0) -> bool:
+        deadline = time.monotonic() + timeout
+        with self._cv:
+            while self._rendering or self._pending is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._cv.wait(remaining)
+            return True
 
     def stop(self) -> None:
         with self._cv:
@@ -130,6 +146,11 @@ class PreviewAudio:
         self._closed = False
         self._token = CancelToken()
         self.last_error = ""
+
+    @property
+    def busy(self) -> bool:
+        with self._lock:
+            return self._busy or bool(self._timer and self._timer.is_alive())
 
     def mark_dirty(self) -> None:
         with self._lock:
