@@ -346,7 +346,9 @@ class AppContext:
     # ================================================================== encerramento
     def shutdown(self) -> None:
         try:
-            self.tasks.shutdown(wait=False)
+            # Primeiro interrompe e aguarda todos os workers. Só depois fecha os
+            # recursos que eles podem usar (PCM, histórico, cache e persistência).
+            self.tasks.shutdown(wait=True)
             self.monitor.stop()
             if self.project.path:
                 self.io.save(self.project, backup=True)
