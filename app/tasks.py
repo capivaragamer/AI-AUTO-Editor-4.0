@@ -31,7 +31,7 @@ class CancelToken:
             try:
                 cb()
             except Exception:
-                pass
+                log.exception("callback de cancelamento falhou")
 
     @property
     def cancelled(self) -> bool:
