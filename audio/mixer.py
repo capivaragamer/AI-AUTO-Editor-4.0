@@ -119,27 +119,29 @@ def stretch_array(x: np.ndarray, speed: float, sr: int, n_out: int, token: Cance
     err = ff.drain_stderr(proc)
     if token:
         token.on_cancel(lambda: proc.kill() if proc.poll() is None else None)
-        token.check()
     data = np.ascontiguousarray(x, np.float32).tobytes()
 
     def feed():
         try:
             proc.stdin.write(data)
-        except Exception:
-            pass
+        except (BrokenPipeError, OSError):
+            log.debug("FFmpeg encerrou a entrada durante stretch_array", exc_info=True)
         finally:
             try:
                 proc.stdin.close()
-            except Exception:
+            except OSError:
                 pass
 
+    if token:
+        token.check()
     threading.Thread(target=feed, daemon=True).start()
     try:
         raw = proc.stdout.read()
     finally:
         proc.stdout.close()
         if proc.poll() is None:
-            proc.wait()
+            proc.kill()
+        proc.wait()
     if token:
         token.check()
     if proc.returncode != 0:
@@ -366,6 +368,9 @@ class AudioMixer:
                        token: CancelToken | None = None, progress=None) -> MixReport:
         x, rep = self.mix(t0, t1, token, progress)
         tmp = out.with_suffix(".part.wav")
-        write_wav(tmp, x, self.sr, fmt)
-        tmp.replace(out)
-        return rep
+        try:
+            write_wav(tmp, x, self.sr, fmt)
+            tmp.replace(out)
+            return rep
+        finally:
+            tmp.unlink(missing_ok=True)
