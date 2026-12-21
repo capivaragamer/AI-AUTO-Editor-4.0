@@ -46,3 +46,7 @@ TESTES DE ACEITE
 REGISTRO
 Nenhuma alteracao de codigo registrada neste checkpoint inicial.
 Ao concluir, registrar arquivos, testes, evidencias, commit SHA, pendencias e proximo passo.
+
+
+PROTOCOLO DE CHECKPOINT CONTINUO
+Este e o unico TXT de checkpoint desta area. NAO criar um arquivo por funcao. Antes de implementar uma funcao, definir aqui sua base/contrato. Depois de implementar e testar cada funcao, acrescentar uma entrada datada neste mesmo arquivo com: nome/ID, objetivo, arquivos alterados, contrato, dependencias/consumidores, testes e comandos, resultado/evidencia, commit SHA, estado (IMPLEMENTADO/TESTADO/INTEGRADO/VALIDADO) e proximo passo. Se uma funcao falhar, registrar a falha e o ultimo estado valido; nao apagar o historico. O usuario pode alterar requisitos e progresso diretamente neste TXT, e essas alteracoes passam a ser a referencia para esta area.
