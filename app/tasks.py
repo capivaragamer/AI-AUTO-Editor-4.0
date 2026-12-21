@@ -103,9 +103,11 @@ class TaskManager:
         self._notify(info)
 
         def progress(frac: float, msg: str = "") -> None:
-            info.progress = max(0.0, min(1.0, float(frac)))
-            if msg:
-                info.message = msg
+            with self._lock:
+                # Progresso pode chegar de vários chunks em paralelo: nunca andar para trás.
+                info.progress = max(info.progress, max(0.0, min(1.0, float(frac))))
+                if msg:
+                    info.message = msg
             self._notify(info)
 
         def run() -> None:
