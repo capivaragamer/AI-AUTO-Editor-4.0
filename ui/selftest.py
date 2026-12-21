@@ -86,8 +86,16 @@ def run(argv: list[str]) -> int:
     rep.add("OK", "Sistema", f"{platform.platform()} · Python {sys.version.split()[0]}")
 
     from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
     app = QApplication.instance() or QApplication(sys.argv[:1])
+
+    # O autoteste roda sem usuário: diálogos modais de erro bloqueiam o event loop
+    # e fazem o CI parecer travado. Registra falhas em vez de abrir caixas modais.
+    modal_errors: list[str] = []
+    def _capture_warning(_parent, title, message, *args, **kwargs):
+        modal_errors.append(f"{title}: {message}")
+        return QMessageBox.StandardButton.Ok
+    QMessageBox.warning = staticmethod(_capture_warning)
 
     def pump(seconds: float = 0.05) -> None:
         end = time.time() + seconds
@@ -135,6 +143,12 @@ def run(argv: list[str]) -> int:
     win = step("Construir a janela principal", lambda: MainWindow(sv))
     if win is None:
         return _finish(rep, home)
+    analysis_errors: list[str] = []
+    # Substitui o callback modal do painel durante o teste headless.
+    def _capture_analysis_error(message: str) -> None:
+        analysis_errors.append(message)
+        win.edit.moments._reset("A análise falhou.")
+    win.edit.moments._failed = _capture_analysis_error
     win.resize(1560, 940)
     win.show()
     pump(0.3)
@@ -182,6 +196,10 @@ def run(argv: list[str]) -> int:
     def flow():
         win.edit.media.import_paths([str(media)])
         wait_idle()
+        if analysis_errors:
+            raise RuntimeError("A análise automática falhou: " + " | ".join(analysis_errors))
+        if modal_errors:
+            raise RuntimeError("O aplicativo tentou abrir um diálogo durante o autoteste: " + " | ".join(modal_errors))
         p = ctx.project
         assert len(p.media) == 1, "a mídia não foi importada"
         assert p.moments, "a análise não achou momentos"
