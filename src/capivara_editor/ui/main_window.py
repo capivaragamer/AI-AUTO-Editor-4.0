@@ -37,6 +37,8 @@ class MainWindow(QMainWindow):
             ),
         ))
         self._build_ui()
+        for asset in self.store.list_assets():
+            self.register_asset(asset)
         self._refresh_timeline()
 
     def _build_ui(self) -> None:

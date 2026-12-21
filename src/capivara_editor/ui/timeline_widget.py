@@ -24,7 +24,6 @@ class TimelineWidget(QWidget):
         self._selected: tuple[str, str] | None = None
         self._playhead = 0.0
         self._press_x = 0.0
-        self._press_time = 0.0
         self._drag_origin = 0.0
         self._drag_clip: Clip | None = None
         self._drag_track_id: str | None = None
@@ -54,7 +53,6 @@ class TimelineWidget(QWidget):
         if row < 0 or row >= len(self._project.tracks):
             return None
         track = self._project.tracks[row]
-        time = (x - self.HEADER_WIDTH) / self.PIXELS_PER_SECOND
         for clip in track.clips:
             left = self.HEADER_WIDTH + clip.timeline_start * self.PIXELS_PER_SECOND
             right = self.HEADER_WIDTH + clip.timeline_end * self.PIXELS_PER_SECOND
@@ -121,7 +119,7 @@ class TimelineWidget(QWidget):
             self._drag_changed = False
             self.clip_selected.emit(track_id, clip.clip_id)
         else:
-            self._selected = None
+            # Empty timeline/ruler click moves the playhead without losing clip selection.
             self._playhead = max(0.0, (x - self.HEADER_WIDTH) / self.PIXELS_PER_SECOND)
             self.playhead_changed.emit(self._playhead)
         self.update()
@@ -147,9 +145,7 @@ class TimelineWidget(QWidget):
                     self.clip_trim_requested.emit(track_id, clip.clip_id, new_in, clip.source_out, new_start)
                 elif self._drag_mode == "trim_right":
                     new_out = clip.source_out + delta_seconds * clip.speed
-                    self.clip_trim_requested.emit(
-                        track_id, clip.clip_id, clip.source_in, new_out, clip.timeline_start
-                    )
+                    self.clip_trim_requested.emit(track_id, clip.clip_id, clip.source_in, new_out, clip.timeline_start)
             self._drag_clip = None
             self._drag_track_id = None
             self._drag_mode = None
