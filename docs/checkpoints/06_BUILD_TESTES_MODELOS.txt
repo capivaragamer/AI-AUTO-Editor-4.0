@@ -74,3 +74,5 @@ O log unit-tests.log deve ser publicado mesmo quando os testes falharem.
 Commit do workflow: e013491071fc8fdfab10a1999f25849d633204f3.
 Evidencia: branch HEAD consultada e workflow file presente; endpoint de Actions retornou total_count=0 na consulta feita.
 Nao declarar testes aprovados. Investigar por que o evento nao gerou run ou aguardar proximo push elegivel.
+
+Atualizacao da execucao: workflow run 50717904403 (push, commit e013491071fc8fdfab10a1999f25849d633204f3) foi localizado em andamento; etapas de checkout, setup Python 3.12 e instalacao FFmpeg passaram; instalacao de dependencias ainda em andamento. Sintaxe e unittest ainda pendentes. Outra execucao de push no HEAD mais recente esta na fila. Nao declarar suite aprovada.
