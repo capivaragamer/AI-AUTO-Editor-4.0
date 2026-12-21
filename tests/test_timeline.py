@@ -99,6 +99,30 @@ class TL(Base):
         self.assertTrue(dh.derived and dh.clip_id == self.a.id)                      # o áudio original selecionaria o clipe da V1
 
     # ================================================================== arrastar
+    def test_release_position_alone_completes_clip_drag(self):
+        """O gesto não depende de receber mouseMove: o release pode concluir o arraste."""
+        x, y = self.center(self.d)
+        before = self.v1()
+        self.c.mouse_press(x, y, BTN_LEFT, 0)
+        self.assertEqual(self.c.state, "CLIP_PRESS")
+        self.c.mouse_release(self.view.time_to_x(0.4), y, BTN_LEFT, 0)
+        self.assertNotEqual(self.v1(), before)
+        self.assertEqual(self.c.state, "IDLE")
+        self.assertEqual(self.p.validate(), [])
+        self.p.undo()
+        self.assertEqual(self.v1(), before)
+
+    def test_release_position_alone_trims_clip_edge(self):
+        """Aparar também usa a coordenada final mesmo sem mouseMove intermediário."""
+        x0, y, w, ch = clip_rect(self.view, self.lane("V1")[1], self.lane("V1")[2], self.b)
+        before = self.p.clips[self.b.id].duration
+        self.c.mouse_press(x0 + w - 2, y + ch / 2, BTN_LEFT, 0)
+        self.assertEqual(self.c.state, "TRIM_PRESS")
+        self.c.mouse_release(x0 + w - 2 - 1.0 * self.view.px_per_sec, y + ch / 2, BTN_LEFT, 0)
+        self.assertAlmostEqual(self.p.clips[self.b.id].duration, before - 1.0, delta=0.1)
+        self.assertEqual(self.c.state, "IDLE")
+        self.assertEqual(self.p.validate(), [])
+
     def test_drag_reorders_on_magnetic_track_in_one_undo_step(self):
         x, y = self.center(self.d)
         n_undo = len(self.p._undo)
