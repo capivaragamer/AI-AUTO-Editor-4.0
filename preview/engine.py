@@ -47,7 +47,9 @@ class AsyncRenderer:
             self._lru.clear()
 
     def invalidate(self, revision: int) -> None:
-        self.revision = revision
+        # Geração monotônica: dois projetos diferentes podem ter a mesma revision.
+        # Isso impede que quadros enfileirados do projeto anterior sejam aceitos.
+        self.revision = max(self.revision + 1, int(revision))
         self._lru.clear()
 
     def request(self, t: float) -> None:
