@@ -115,9 +115,9 @@ class AppContext:
     def autosave_tick(self) -> bool:
         return self.autosaver.tick(self.project)
 
-    def adopt_project_settings_from(self, media: MediaRef) -> None:
+    def adopt_project_settings_from(self, media: MediaRef, project: Project | None = None) -> None:
         """Primeiro vídeo do projeto define o FPS (e a proporção) padrão: evita converter 30 fps em 60 sem necessidade."""
-        p = self.project
+        p = project or self.project
         if p.media and sum(1 for m in p.media.values() if m.kind == "video") > 1:
             return
         if media.kind != "video" or media.fps <= 0:
@@ -135,19 +135,39 @@ class AppContext:
                 p.settings.fps_num, p.settings.fps_den, p.settings.width, p.settings.height = num, den, w, h
 
     # ================================================================== mídia
-    def import_worker(self, items: list[str | Path], token: CancelToken, progress: Callable[[float, str], None]) -> ImportResult:
+    def import_worker(self, items: list[str | Path], token: CancelToken, progress: Callable[[float, str], None],
+                      project: Project | None = None) -> ImportResult:
         files = collect_files(items)
         if not files:
             raise AppError("Não encontrei arquivos de mídia nessa seleção.")
-        return import_files(files, lambda fp: self.project.find_media_by_fingerprint(fp), token, progress, workers=self.profile.analysis_workers + 2)
+        # Congela o índice de duplicatas do projeto que iniciou a importação.
+        target = project or self.project
+        existing = {m.fingerprint: m for m in target.media.values() if m.fingerprint}
+        return import_files(files, existing.get, token, progress, workers=self.profile.analysis_workers + 2)
 
-    def apply_import(self, res: ImportResult) -> list[MediaRef]:
-        with self.project.silent():
+    def apply_import(self, res: ImportResult, project: Project | None = None) -> list[MediaRef]:
+        target = project or self.project
+        usable: list[MediaRef] = []
+        by_fingerprint = {m.fingerprint: m for m in target.media.values() if m.fingerprint}
+        with target.silent():
             for m in res.added:
-                self.project.add_media(m)
-        for m in res.added[:1]:
-            self.adopt_project_settings_from(m)
-        return res.all_usable
+                old = by_fingerprint.get(m.fingerprint) if m.fingerprint else None
+                if old is not None:
+                    usable.append(old)
+                    continue
+                target.add_media(m)
+                if m.fingerprint:
+                    by_fingerprint[m.fingerprint] = m
+                usable.append(m)
+            for m in res.existing:
+                old = target.media.get(m.id) or (by_fingerprint.get(m.fingerprint) if m.fingerprint else None)
+                if old is not None:
+                    usable.append(old)
+        if res.added:
+            first = next((m for m in usable if m.id in target.media), None)
+            if first:
+                self.adopt_project_settings_from(first, target)
+        return usable
 
     def prepare_media_worker(self, media: MediaRef, token: CancelToken, progress: Callable[[float, str], None]) -> dict:
         """Miniatura, waveform, faixa de quadros, proxy (se precisar) e cache PCM — em prioridade baixa, nunca bloqueia a edição."""
@@ -219,15 +239,17 @@ class AppContext:
                               min_score=m.min_score, tolerance=m.overlap_tolerance_s, overlap_ratio=m.overlap_ratio,
                               seed=self.project.montage.generation if seed is None else seed, mode=mode)
 
-    def plan_worker(self, opts: MontageOptions) -> MontagePlan:
-        """Pode rodar em segundo plano: só LÊ o projeto (copie antes se houver edição concorrente)."""
-        p = self.project
+    def plan_worker(self, opts: MontageOptions, project: Project | None = None, token: CancelToken | None = None) -> MontagePlan:
+        """Calcula em segundo plano sobre um snapshot imutável do projeto."""
+        p = project or self.project
         moments = list(p.moments.values())
         speech = {}
         act = {}
         durations = {m.id: m.duration for m in p.media.values()}
         pipe = None
         for mid in {m.media_id for m in moments}:
+            if token:
+                token.check()
             med = p.media.get(mid)
             if not med:
                 continue
@@ -251,6 +273,8 @@ class AppContext:
             pinned, dropped = split_pinned(p, self.history.used_intervals, opts.tolerance, opts.overlap_ratio)
         else:
             pinned = pinned_segments(p)
+        if token:
+            token.check()
         plan = plan_montage(moments, dict(p.media), self.history.used_intervals, opts, session_seen=list(p.montage.seen),
                             pinned=pinned, media_order=order, boundary_fn=refiner)
         plan.dropped_clip_ids = dropped
