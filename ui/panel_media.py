@@ -260,11 +260,15 @@ class MediaPanel(QWidget):
             self.import_paths([d])
 
     def import_paths(self, items: list[str]) -> None:
-        ctx = self.ctx
-        self.sv.run("Importando mídia", lambda tok, pg: ctx.import_worker(items, tok, pg), self._imported, lambda m: self.sv.toast("err", m), group="import")
+        ctx, target = self.ctx, self.ctx.project
+        self.sv.run("Importando mídia", lambda tok, pg: ctx.import_worker(items, tok, pg, target),
+                    lambda res: self._imported(res, target), lambda m: self.sv.toast("err", m), group="import")
 
-    def _imported(self, res) -> None:
-        media = self.ctx.apply_import(res)
+    def _imported(self, res, target=None) -> None:
+        if target is not None and self.ctx.project is not target:
+            self.sv.toast("warn", "O projeto foi trocado durante a importação. A mídia não foi adicionada para evitar misturar projetos; importe novamente no projeto desejado.")
+            return
+        media = self.ctx.apply_import(res, target)
         self.refresh()
         if res.failed:
             QMessageBox.warning(self, "Alguns arquivos não foram importados", "\n".join(f"• {Path(p).name}: {why}" for p, why in res.failed[:12]))
