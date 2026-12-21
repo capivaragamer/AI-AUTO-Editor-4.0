@@ -227,7 +227,8 @@ class MainWindow(QMainWindow):
         )
         self._start_background_render(settings, mode="preview")
 
-""        if self._export_thread is not None and self._export_thread.isRunning():
+    def _start_export(self) -> None:
+        if self._export_thread is not None and self._export_thread.isRunning():
             return
         output, _ = QFileDialog.getSaveFileName(
             self, "Exportar vídeo", str(Path.home() / "Videos" / "Capivara_Export.mp4"),
