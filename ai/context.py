@@ -69,13 +69,16 @@ class ContextRefiner:
                 batch = cand[i:i + self.batch]
                 st.asked += len(batch)
                 try:
-                    data = self.client.generate_json(_prompt(batch), SYSTEM)
+                    data = self.client.generate_json(_prompt(batch), SYSTEM, token=token)
                 except OllamaError as exc:
                     log.warning("Ollama falhou: %s", exc)
                     st.failed += len(batch)
                     continue
                 by_id = {m.id: m for m in batch}
-                for it in (data or {}).get("itens", []) if isinstance((data or {}).get("itens", []), list) else []:
+                items = (data or {}).get("itens", []) if isinstance(data, dict) else []
+                for it in items if isinstance(items, list) else []:
+                    if not isinstance(it, dict):
+                        continue
                     m = by_id.get(str(it.get("id", "")))
                     if not m:
                         continue
