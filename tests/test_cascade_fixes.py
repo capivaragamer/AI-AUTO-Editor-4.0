@@ -15,6 +15,7 @@ from analysis.signals_visual import VisualFeatures, visual_events
 from app.tasks import CancelToken, TaskManager
 from cache.manager import CacheManager, KINDS
 from ai.ollama import OllamaClient, OllamaError
+import main as app_main
 from editor.model import MediaRef, Project
 from history.store import UsageHistory
 from media.pcm import PcmCache
@@ -80,6 +81,10 @@ class CascadeReliabilityTests(unittest.TestCase):
         self.assertFalse(sync_saver.tick(project))
         self.assertNotIn(project.id, sync_saver._last_tick_rev)
         self.assertIn("síncrona", sync_saver.last_error)
+
+    def test_version_flag_does_not_require_a_console(self):
+        with patch("sys.stdout", None):
+            self.assertEqual(app_main.main(["--version"]), 0)
 
     def test_project_loader_rejects_future_schema_without_overwriting_it(self):
         path = self.tmp / "future.aae"
