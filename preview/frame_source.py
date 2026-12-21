@@ -33,14 +33,14 @@ class _Cap:
                 for _ in range(idx - self.pos):
                     ok, fr = self.cap.read()
                     if not ok:
-                        return self.last
+                        return None
                     self.pos += 1
                     self.last = fr
                 return self.last
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, idx))
             ok, fr = self.cap.read()
             if not ok:
-                return self.last
+                return None
             self.pos, self.last = max(0, idx), fr
             return fr
 
