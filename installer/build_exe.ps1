@@ -20,13 +20,17 @@ if (-not (Test-Path ".venv-build")) {
 }
 $vpy = Join-Path $root ".venv-build\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $vpy)) { throw "Python do ambiente .venv-build não foi encontrado." }
+$venvInfo = & $vpy -c "import struct,sys; print(str(sys.version_info.major)+'.'+str(sys.version_info.minor)+'|'+str(struct.calcsize('P')*8))"
+if ($LASTEXITCODE -ne 0 -or $venvInfo.Trim() -ne "$PythonVersion|64") {
+    throw ".venv-build não usa Python $PythonVersion de 64 bits. Apague somente .venv-build e execute novamente."
+}
 & $vpy -m pip install --upgrade pip wheel | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar pip/wheel no ambiente de build." }
 Write-Host "Instalando dependências (pode demorar na primeira vez)..." -ForegroundColor Cyan
 & $vpy -m pip install -r requirements-dev.txt
 if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar as dependências." }
 & $vpy -m pip install -r requirements-gpu.txt
-if ($LASTEXITCODE -ne 0) { Write-Warning "Não consegui instalar as bibliotecas CUDA do Whisper (opcional). A transcrição usará a CPU." }
+if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar as bibliotecas CUDA do Faster-Whisper. Não vou gerar um executável sem o suporte de GPU solicitado." }
 
 # 2) FFmpeg (com NVENC) — baixado uma vez e verificado por SHA-256
 $ffDir = Join-Path $root "installer\ffmpeg"
