@@ -129,32 +129,13 @@ $previousSelftestLog = $env:AIAE_SELFTEST_LOG
 $env:AIAE_SELFTEST_LOG = $selftestLog
 try {
     $selftestRun = Start-Process -FilePath $exe -ArgumentList "--selftest" -PassThru -WindowStyle Hidden
-    # Start-Process não encaminha stdout do processo filho ao Actions. Ler o log
-    # incremental evita que a etapa pareça congelada e mostra exatamente o passo atual.
-    # Watchdog interno de 15 min; o último passo fica preservado no log.
-    $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $lastLoggedLine = 0
-    while (-not $selftestRun.WaitForExit(10000)) {
-        if (Test-Path $selftestLog) {
-            $lines = @(Get-Content $selftestLog)
-            while ($lastLoggedLine -lt $lines.Count) {
-                Write-Host "[AUTOTESTE] $($lines[$lastLoggedLine])"
-                $lastLoggedLine++
-            }
-        }
-        if ($watch.Elapsed.TotalMinutes -ge 15) {
-            Write-Warning "Autoteste excedeu 15 minutos. Últimas linhas do diagnóstico:"
-            if (Test-Path $selftestLog) { Get-Content $selftestLog -Tail 60 | Write-Host }
-            & taskkill.exe /PID $selftestRun.Id /T /F | Out-Null
-            throw "TIMEOUT: autoteste excedeu 15 minutos. Consulte selftest-live.log para identificar a última etapa."
-        }
-    }
-    if (Test-Path $selftestLog) {
-        $lines = @(Get-Content $selftestLog)
-        while ($lastLoggedLine -lt $lines.Count) {
-            Write-Host "[AUTOTESTE] $($lines[$lastLoggedLine])"
-            $lastLoggedLine++
-        }
+    # O teste pode levar vários minutos em runners Windows sem GPU.
+    # Limite de 30 min impede loop infinito e preserva o último passo no log.
+    if (-not $selftestRun.WaitForExit(1800000)) {
+        Write-Warning "Autoteste excedeu 30 minutos. Últimas linhas do diagnóstico:"
+        if (Test-Path $selftestLog) { Get-Content $selftestLog -Tail 40 | Write-Host }
+        & taskkill.exe /PID $selftestRun.Id /T /F | Out-Null
+        throw "TIMEOUT: autoteste excedeu 30 minutos. Consulte selftest-live.log para identificar a última etapa."
     }
     if ($selftestRun.ExitCode -ne 0) {
         if (Test-Path $selftestLog) { Get-Content $selftestLog -Tail 80 | Write-Host }
