@@ -2,43 +2,55 @@ AI AUTO EDITOR — CHECKPOINT CENTRAL CLEAN-ROOM
 Repositorio: capivaragamer/AI-AUTO-Editor-4.0
 Branch ativa: rebuild/clean-room
 Versao: 5.0.0.dev0
-HEAD registrado: bca15df2ba9b0976f2633996feafdb03b28e168e
+HEAD deste checkpoint: atualizado no commit que acompanha este arquivo
+Base auditada: 29e0d08077a1a4fb660c460690a79af5dd9086a7 (2026-12-21)
 
 DECISAO DE ARQUITETURA
 A implementacao antiga nao e base da nova versao. A branch clean-room possui uma arvore de codigo nova e nao importa nem copia os modulos Python antigos. O historico Git anterior permanece apenas como ancestral. A main sera substituida somente depois da integracao e validacao da nova versao.
 
-IMPLEMENTADO
-- CR-BOOT: pacote Python 3.12, PySide6 e CI Windows.
-- CR-DOMAIN: Project, Track, Clip e invariantes.
-- CR-EDIT: adicionar, remover, mover, aparar, dividir e undo/redo atomico.
-- CR-TIMELINE: escala temporal e widget Qt com selecao, playhead, drag, trim, split e seek sincronizado com o ponto selecionado.
-- CR-STORE: SQLite transacional, projetos/assets, restauracao do projeto mais recente e migracao de has_audio mantendo schema legado.
-- CR-MEDIA: ffprobe, fingerprint BLAKE2b, deduplicacao e persistencia de audio embutido no gameplay.
-- CR-PREVIEW: QMediaPlayer/QVideoWidget, audio, seek pendente; pre-render de timeline completa 960x540/30fps em background, com cancelamento.
-- CR-RENDER: grafo FFmpeg deterministico para varias faixas de video, lacunas pretas, trim, velocidade, audio embutido de gameplay e faixas de audio independentes; mixagem e limitador.
-- CR-EXPORT: MP4, NVENC com fallback libx264, worker QThread, cancelamento, ffprobe de verificacao, arquivo temporario e publicacao atomica.
-- CR-ANALYSIS: contratos de evidencia e fusao conservadora de combate, kill, explosao, aeronave, colisao e humor. Ainda nao existem extratores de IA reais.
+ESTADO REAL IMPLEMENTADO
+- Pacote Python 3.12, PySide6 e CI Windows.
+- Dominio Project/Track/Clip, invariantes, comandos de edicao e undo/redo.
+- Timeline Qt com selecao, playhead, drag, trim, split e seek.
+- SQLite transacional para projetos e biblioteca; restauracao do projeto mais recente.
+- Importacao local, ffprobe, fingerprint BLAKE2b e deduplicacao.
+- Preview Qt Multimedia e pre-render de timeline em background.
+- Render FFmpeg com multiplas faixas, gaps, trim, velocidade, audio embutido/externo, mixagem e limitador.
+- Export MP4 com NVENC e fallback libx264, worker, cancelamento e verificacao ffprobe.
+- Contratos de evidencias e EventScorer para combinar sinais ja produzidos; fala generica/musica nao sao evidencias positivas de acao.
+- Adaptador de extracao de audio FFmpeg, Silero VAD, Faster-Whisper e BEATs AudioSet.
+- Adaptador YOLO11/Ultralytics com tracking opcional ByteTrack.
+- ModelStore com download local, cancelamento, verificacao opcional de tamanho/SHA-256; catalogo atual inclui checkpoint BEATs.
+- MontageBuilder/MontageService com rascunho editavel, contexto e historico anti-repeticao para segmentos marcados como publicados.
 
-VALIDACAO WINDOWS CI
-- Run 50719993228: SUCCESS — 40 testes; inclui exportacao FFmpeg real com video e audio sinteticos.
-- Run 50720243367: SUCCESS — 43 testes; inclui FFmpeg real e testes de interacao da timeline.
-- Run 50720384503: em andamento — preview completo da timeline.
-- Run 50720429237: em andamento — guard de versao durante preview e integracao UI.
-- Run 50719786051: FAILURE — 38 passaram, 1 falhou porque o worker consultava FFmpeg antes de rejeitar projeto vazio. Ordem corrigida; runs posteriores passaram.
-- CI remoto nao valida NVENC numa RTX 3070 real, drivers, codecs do material OBS nem desempenho do PC de destino.
+VALIDACAO AUTOMATICA
+- Commit auditado: 29e0d08077a1a4fb660c460690a79af5dd9086a7.
+- GitHub Actions "Clean-room Windows validation": SUCCESS.
+- 72 testes passaram em Windows CI em 3.28s; inclui FFmpeg real com audio/video sinteticos e testes unitarios com modelos/backend simulados.
+- IMPORTANTE: os testes nao baixam nem executam pesos reais BEATs/YOLO/Whisper, nao validam inferencia CUDA/NVENC fisica, nem a qualidade em gameplay real. CI verde nao comprova funcionamento real dos modelos.
 
-NAO IMPLEMENTADO / NAO DECLARAR PRONTO
-- Backend Qt Multimedia reproduzindo todos os codecs reais no Windows.
-- Validacao NVENC fisica na RTX 3070.
-- Timeline avancada (multisselecao, zoom, ripple, transicoes, keyframes).
-- Extratores reais, downloads e adaptadores de BEATs/YOLO/ByteTrack/Qwen3-VL/Faster-Whisper/Silero VAD.
-- Montagem automatica final, anti-repeticao, instalador e executavel final.
+LACUNAS CRITICAS CONFIRMADAS NA AUDITORIA
+1. MainWindow nao instancia nem chama AudioAnalysisService, YOLODetector, EventScorer ou MontageService. A analise IA e a montagem automatica nao estao ligadas a interface.
+2. AudioAnalysisService chama VAD, Whisper e BEATs, mas BEATs e opcional e fica desativado quando nao e injetado.
+3. Nao existe ainda amostrador de frames de video que percorra o gameplay e transforme deteccoes YOLO em Evidence. YOLO e um adaptador isolado.
+4. Evidencias de audio nao chegam ao EventScorer nem ao MontageService no fluxo do aplicativo.
+5. Nao existe orquestrador unico para controlar ordem, cancelamento, cache, carregamento/descarregamento e orcamento compartilhado de VRAM. Whisper e BEATs podem permanecer residentes ao mesmo tempo; YOLO tambem nao participa de uma politica global.
+6. Silero VAD era importado pelo codigo, mas faltava no extra opcional [ai]; dependencia adicionada neste checkpoint.
+7. ModelStore ainda nao possui tela de gerenciamento de modelos. O catalogo nao cobre todos os modelos planejados.
+8. Download remoto real do checkpoint BEATs via OneDrive e SHA-256 ainda nao foi comprovado; testes do ModelStore usam arquivo file:// local.
+9. Qwen3-VL, VideoMAE e leitor de kill-feed/HUD nao estao implementados. Nao declarar que esses modelos estao instalados ou funcionais.
+10. Checkpoint anterior estava desatualizado e dizia que nao havia extratores de IA, apesar dos adaptadores ja existirem.
 
-PROXIMAS ETAPAS
-1. Fechar CI da pre-visualizacao completa e corrigir qualquer falha.
-2. Melhorar timeline: zoom, scroll, multisselecao e controles de faixa.
-3. Validar preview Qt com arquivos reais e codecs distintos.
-4. Testar NVENC e fallback em hardware real.
-5. Implementar pipeline de analise de audio/video e adaptadores locais dos modelos.
-6. Construir montagem automatica editavel e historico anti-repeticao.
-7. Testar com gameplay real, gerar instalador e so entao substituir main.
+PROXIMA ORDEM DE TRABALHO
+1. Implementar um AnalysisOrchestrator unico, com estados, cancelamento e erros tipados.
+2. Implementar politica compartilhada de VRAM: uma carga GPU pesada por vez por padrao; descarregar/limpar antes de trocar de modelo; fallback CPU explicito e registrado.
+3. Criar amostragem temporal de frames e converter deteccoes visuais em evidencias tipadas; nao inferir kill/explosao apenas por classe de objeto.
+4. Unificar evidencias de audio e video, aplicar EventScorer e entregar candidatos ao MontageService.
+5. Ligar a analise/montagem a UI por worker Qt sem bloquear a interface; rascunho deve virar projeto/timeline editavel.
+6. Adicionar gerenciamento local de modelos, progresso, cancelamento, validacao de hash/tamanho e diagnostico de CUDA.
+7. Validar downloads e inferencia com pesos reais em Windows/RTX 3070; testar gameplay de GTA/Battlefield/CoD com falsos positivos e falsos negativos documentados.
+8. So depois avaliar Qwen3-VL/VideoMAE conforme VRAM, custo e beneficio; nao carregar todos os modelos simultaneamente.
+9. Revalidar render/preview em arquivos OBS reais, gerar executavel/instalador e somente entao integrar na main.
+
+NAO DECLARAR PRONTO
+O editor manual, a persistencia e o caminho de exportacao possuem implementacao e testes. O produto completo de IA, montagem automatica integrada, validacao em RTX 3070 real e instalador final ainda nao estao prontos.

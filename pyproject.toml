@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 video = ["av>=13,<15", "imageio-ffmpeg>=0.5,<1"]
-ai = ["torch>=2.6", "torchaudio>=2.6", "transformers>=4.49", "faster-whisper>=1.1", "ultralytics>=8.3"]
+ai = ["torch>=2.6", "torchaudio>=2.6", "transformers>=4.49", "faster-whisper>=1.1", "ultralytics>=8.3", "silero-vad>=5.1,<6"]
 dev = ["pytest>=8.3", "pytest-cov>=6", "ruff>=0.9", "mypy>=1.14"]
 
 [project.scripts]
