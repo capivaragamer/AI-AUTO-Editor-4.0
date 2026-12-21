@@ -1,0 +1,46 @@
+CHECKPOINT — PREVIEW / RENDER / EXPORTACAO
+Projeto: AI Auto Editor 4.0
+Branch: rebuild/full-architecture
+Status inicial: PENDENTE DE AUDITORIA.
+
+ESCOPO
+- Preview em tempo real e seek.
+- Render graph/filtros/composicao.
+- Geometria, escala, proporcao e letterbox/crop.
+- Frame rate, PTS, timebase e sincronizacao.
+- Export FFmpeg e NVENC.
+- Progresso, logs, cancelamento e validacao do arquivo final.
+
+PROBLEMA HISTORICO A INVESTIGAR
+O usuario relatou exportacao com travamentos/stuttering visual, apesar de o ritmo dos cortes estar bom. Nao assumir causa (codec, PTS, decode, GPU, concat, disco ou gargalo) sem reproduzir e medir.
+
+REQUISITOS
+- Preview e export devem compartilhar definicoes de geometria, filtros e mixagem.
+- Validar PTS/timebase, contagem de frames e duracao final.
+- Detectar gaps, frames duplicados, regressao de timestamp e drift A/V.
+- NVENC quando disponivel, fallback explicito e reportado.
+- Nunca declarar NVENC ativo apenas por configuracao; confirmar no log do FFmpeg.
+- Cancelamento encerra processo e threads sem deixar recursos presos.
+- Export falho nao pode marcar projeto como concluido.
+
+AUDITORIA
+[ ] Mapear preview, render graph, exporter e presets.
+[ ] Comparar caminho de preview com caminho de export.
+[ ] Inspecionar comandos FFmpeg reais e logs completos.
+[ ] Reproduzir stuttering com arquivo de teste conhecido.
+[ ] Medir decode/encode, CPU, GPU, VRAM, disco e timestamps.
+[ ] Verificar concat/cortes e transicoes.
+[ ] Validar arquivo final com ffprobe e decodificacao integral.
+
+TESTES DE ACEITE
+[ ] Preview correto em seek e playback.
+[ ] Export de clipe unico.
+[ ] Export de multiplos cortes/varias faixas.
+[ ] Audio sincronizado.
+[ ] Frame rate e duracao esperados.
+[ ] Decodificacao integral sem erro.
+[ ] Sem stutter/gaps/frames anormais no teste reproduzivel.
+[ ] Cancelamento e falha reportados corretamente.
+
+ESTADO INICIAL
+Nenhuma reproducao ou validacao nova registrada.
