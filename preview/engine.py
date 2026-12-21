@@ -120,13 +120,14 @@ class AsyncRenderer:
                 self._cv.wait(remaining)
             return True
 
-    def stop(self) -> None:
+    def stop(self) -> bool:
         with self._cv:
             self._stop = True
             self._pending = None
             self._cv.notify_all()
         if threading.current_thread() is not self._thread:
             self._thread.join(timeout=10.0)
+        return not self._thread.is_alive()
 
 
 class PreviewAudio:
