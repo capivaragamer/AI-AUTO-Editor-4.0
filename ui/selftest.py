@@ -6,6 +6,7 @@ tira uma captura de tela de cada página. Grava o relatório em <dados>/diagnost
 Cada passo é isolado: uma falha não impede os outros, e o traceback completo vai para o relatório."""
 from __future__ import annotations
 
+import faulthandler
 import os
 import platform
 import subprocess
@@ -24,9 +25,14 @@ class Report:
         self.skipped = 0
         configured = os.environ.get("AIAE_SELFTEST_LOG", "").strip()
         self.path = Path(configured) if configured else None
+        self.trace_stream = None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.path.write_text("AI AUTO EDITOR — autoteste iniciado\n", encoding="utf-8")
+            # Se o processo Qt/FFmpeg bloquear, o runner ainda registra as pilhas
+            # de todas as threads antes do watchdog encerrar o executável.
+            self.trace_stream = self.path.open("ab")
+            faulthandler.dump_traceback_later(120, repeat=True, file=self.trace_stream)
 
     def _persist(self, line: str) -> None:
         print(line, flush=True)
@@ -167,15 +173,27 @@ def run(argv: list[str]) -> int:
     step("Todas as páginas desenham (capturas de tela)", pages)
 
     def wait_idle(timeout=240.0):
-        t0 = time.time()
+        t0 = time.monotonic()
+        last_report = t0
         pump(0.3)
-        while time.time() - t0 < timeout:
+        while time.monotonic() - t0 < timeout:
             pump(0.1)
-            if not ctx.tasks.active():
+            active = ctx.tasks.active()
+            now = time.monotonic()
+            if now - last_report >= 15.0:
+                detail = "; ".join(
+                    f"{t.name} [{t.state}] {t.progress:.0%} {t.message}".strip()
+                    for t in active
+                ) or "nenhuma tarefa ativa"
+                rep._persist(f"[PULSO] espera há {now - t0:.0f}s: {detail}")
+                last_report = now
+            if not active:
                 pump(0.5)
                 if not ctx.tasks.active():
                     return
-        raise TimeoutError("tarefas não terminaram: " + ", ".join(t.name for t in ctx.tasks.active()))
+        active = ctx.tasks.active()
+        detail = "; ".join(f"{t.name} [{t.state}] {t.progress:.0%} {t.message}" for t in active)
+        raise TimeoutError("tarefas não terminaram em 240s: " + (detail or "estado desconhecido"))
 
     # ---------------------------------------------------------------- mídia sintética + fluxo da IA
     media = home / "teste.mp4"
@@ -363,4 +381,8 @@ def _finish(rep: Report, home: Path) -> int:
         print(f"\nRelatório gravado em: {out}")
     final_line = f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)"
     rep._persist(final_line)
+    faulthandler.cancel_dump_traceback_later()
+    if rep.trace_stream is not None:
+        rep.trace_stream.flush()
+        rep.trace_stream.close()
     return 1 if rep.failed else 0
