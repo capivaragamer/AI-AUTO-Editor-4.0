@@ -1,36 +1,14 @@
-# Python
 __pycache__/
 *.py[cod]
-*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .venv/
-.venv-build/
 venv/
-.env
-
-# Build outputs
 build/
 dist/
-*.spec.bak
-build_tests.log
-
-# Runtime data and generated media
-cache/
-logs/
+*.spec
 *.log
-*.mp4
-*.mkv
-*.mov
-*.wav
-*.mp3
-*.proxy
-
-# Model weights
+*.sqlite3
 models/
-*.bin
-*.pt
-*.pth
-*.onnx
-
-# Local editor settings
-.DS_Store
-Thumbs.db
+.cache/

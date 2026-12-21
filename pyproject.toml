@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "capivara-ai-auto-editor"
+version = "5.0.0.dev0"
+description = "Editor local de gameplay com IA, timeline manual e exportacao acelerada"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "PySide6>=6.8,<7",
+  "numpy>=2.1,<3",
+  "opencv-python>=4.10,<5",
+  "psutil>=6,<8",
+]
+
+[project.optional-dependencies]
+video = ["av>=13,<15", "imageio-ffmpeg>=0.5,<1"]
+ai = ["torch>=2.6", "torchaudio>=2.6", "transformers>=4.49", "faster-whisper>=1.1", "ultralytics>=8.3"]
+dev = ["pytest>=8.3", "pytest-cov>=6", "ruff>=0.9", "mypy>=1.14"]
+
+[project.scripts]
+capivara-editor = "capivara_editor.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

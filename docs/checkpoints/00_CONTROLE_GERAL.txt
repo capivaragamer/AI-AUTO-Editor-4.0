@@ -1,0 +1,14 @@
+AI AUTO EDITOR — CONTROLE GERAL CLEAN-ROOM
+
+Branch: rebuild/clean-room
+Versao-alvo: 5.0.0.dev0
+Estado: FUNDACAO INICIAL; aplicativo ainda incompleto.
+
+REGRA ABSOLUTA
+A implementacao anterior foi descartada como base. Nao importar, adaptar, copiar ou manter codigo-fonte antigo. Usar apenas requisitos e resultados observados como especificacao comportamental.
+
+CHECKPOINTS
+CR-BOOT-001 — Estrutura limpa do pacote, metadados Python, inicializacao Qt minima e contrato MediaAsset. Implementado no commit inicial da branch. Testes escritos; execucao pendente.
+
+PROXIMO
+Validar a fundacao no CI Windows e expandir contratos de projeto, clip, faixa e operacoes de edicao antes de construir subsistemas dependentes.
