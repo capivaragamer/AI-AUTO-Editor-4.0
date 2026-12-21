@@ -185,20 +185,28 @@ def run(argv: list[str]) -> int:
         QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, pos)
         pump(0.05)
         assert tl.ui.selection == {c.id}, f"clique não selecionou o clipe certo: {tl.ui.selection}"
-        before = [x.id for x in p.clips_on("V1")]
+        def snapshot():
+            return {
+                x.id: (x.track_id, round(x.start, 6), round(x.duration, 6), round(x.src_in, 6))
+                for x in p.clips.values()
+            }
+
+        before = snapshot()
         QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, pos)
         for i in range(1, 9):
             QTest.mouseMove(tl, QPoint(pos.x() - 40 * i, pos.y()))
             pump(0.01)
         QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, QPoint(pos.x() - 320, pos.y()))
         pump(0.1)
-        after = [x.id for x in p.clips_on("V1")]
-        assert p.validate() == []
-        assert after != before or True
-        p.undo()
+        after = snapshot()
+        assert p.validate() == [], p.validate()[:3]
+        assert after != before, "arrastar não alterou nenhum clipe; a operação de movimento falhou"
+        assert p.can_undo, "arrastar não criou uma operação para desfazer"
+        assert p.undo(), "Ctrl+Z não executou o desfazer"
         pump(0.05)
-        assert [x.id for x in p.clips_on("V1")] == before, "Ctrl+Z não restaurou a ordem"
-        return f"selecionar, arrastar e desfazer funcionam (ordem {'mudou' if after != before else 'igual'} ao soltar)"
+        restored = snapshot()
+        assert restored == before, "Ctrl+Z não restaurou exatamente as posições e durações originais"
+        return "selecionar, arrastar, alterar a montagem e desfazer foram confirmados"
     step("Timeline: clique, arraste e desfazer com mouse real (QTest)", mouse, True)
 
     def keys():
