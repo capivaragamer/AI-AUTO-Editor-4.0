@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from capivara_editor.core.project import Clip, Project, Track, TrackKind
-from capivara_editor.editing.commands import AddClip, Editor, MoveClip
+from capivara_editor.editing.commands import AddClip, Editor, MoveClip, SplitClip, TrimClip
 
 
 def make_project():
@@ -37,8 +37,7 @@ def test_failed_overlapping_edit_is_atomic() -> None:
 
 def test_locked_track_rejects_changes() -> None:
     project, track = make_project()
-    locked = replace(track, locked=True)
-    editor = Editor(replace(project, tracks=(locked,)))
+    editor = Editor(replace(project, tracks=(replace(track, locked=True),)))
     with pytest.raises(PermissionError, match="bloqueada"):
         editor.execute(AddClip(track.track_id, Clip("a", 0, 1, 0)))
 
@@ -52,3 +51,30 @@ def test_move_clip_and_undo_restores_position() -> None:
     assert editor.project.track(track.track_id).clips[0].timeline_start == 4
     editor.undo()
     assert editor.project.track(track.track_id).clips[0].timeline_start == 0
+
+
+def test_split_clip_preserves_source_and_timeline_continuity() -> None:
+    project, track = make_project()
+    editor = Editor(project)
+    clip = Clip("a", 10, 20, 5, speed=2)
+    editor.execute(AddClip(track.track_id, clip))
+    editor.execute(SplitClip(track.track_id, clip.clip_id, 7.5, "right"))
+    left, right = editor.project.track(track.track_id).clips
+    assert (left.source_in, left.source_out) == (10, 15)
+    assert (right.source_in, right.source_out) == (15, 20)
+    assert left.timeline_end == right.timeline_start == 7.5
+    editor.undo()
+    assert editor.project.track(track.track_id).clips == (clip,)
+
+
+def test_trim_clip_changes_source_range_and_duration() -> None:
+    project, track = make_project()
+    editor = Editor(project)
+    clip = Clip("a", 0, 10, 2)
+    editor.execute(AddClip(track.track_id, clip))
+    editor.execute(TrimClip(track.track_id, clip.clip_id, 2, 8))
+    trimmed = editor.project.track(track.track_id).clips[0]
+    assert trimmed.duration == 6
+    assert trimmed.timeline_start == 2
+    editor.undo()
+    assert editor.project.track(track.track_id).clips[0] == clip

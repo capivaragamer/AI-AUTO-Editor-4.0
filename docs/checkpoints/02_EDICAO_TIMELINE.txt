@@ -1,0 +1,9 @@
+SUBSISTEMA 02 — OPERACOES DE EDICAO E GEOMETRIA DA TIMELINE
+Branch: rebuild/clean-room
+
+Inclui comandos atomicos AddClip, MoveClip, RemoveClip, TrimClip e SplitClip.
+O Editor mantém uma unica instancia de Project imutavel, publica alteracoes somente depois de validar todas as invariantes e oferece undo/redo por snapshots limitados.
+A geometria TimelineScale converte pixels/tempo e faz snap usando frame rate racional, inclusive 30000/1001.
+
+Testes adicionados: sobreposicao invalida sem alterar estado, faixa bloqueada, mover/desfazer/refazer, split preservando continuidade de origem e timeline, trim e conversao temporal.
+Aguardando CI Windows. Nao existe ainda widget Qt de timeline nem preview conectado; esta etapa entrega o nucleo de edicao e geometria, nao a interface visual final.
