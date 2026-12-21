@@ -1,0 +1,7 @@
+SUBSISTEMA 04 — PRIMEIRA INTEGRACAO DA INTERFACE
+Branch: rebuild/clean-room
+
+MainWindow integra ProjectStore, MediaLibrary, Editor e TimelineWidget.
+Fluxo inicial: importar arquivos locais de audio/video, fingerprint/deduplicacao, persistir assets, selecionar item e adicionar clip na primeira faixa compatível, visualizar blocos na timeline e salvar projeto.
+TimelineWidget apresenta faixas e clips, escala horizontal inicial e selecao por clique. Nao substitui a timeline final: ainda faltam zoom/scroll, drag, trim handles, split pela interface, playhead, snapping visual, multiselecionar e undo/redo na toolbar.
+CI usa QT_QPA_PLATFORM=offscreen para testar inicializacao real do PySide6 no Windows.
