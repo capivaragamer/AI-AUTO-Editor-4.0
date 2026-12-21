@@ -216,6 +216,9 @@ class MontageBuilder:
             ))
             remaining -= duration
 
+        if not selected:
+            return MontageDraft(asset_id, (), config.target_duration_seconds)
+
         selected.sort(key=lambda item: item.source_in)
         context_budget = config.target_duration_seconds * config.context_ratio
         context = self._context_segments(
