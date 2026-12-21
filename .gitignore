@@ -14,7 +14,9 @@ dist/
 build_tests.log
 
 # Runtime data and generated media
-cache/
+cache/*
+!cache/__init__.py
+!cache/manager.py
 logs/
 *.log
 *.mp4
