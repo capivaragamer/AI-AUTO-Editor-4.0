@@ -192,33 +192,41 @@ class MontagePanel(QWidget):
 
     # ------------------------------------------------------------------ gerar
     def generate(self, mode: str, allow_reuse: bool = False, silent: bool = False) -> None:
-        ctx = self.ctx
-        if not ctx.project.moments:
+        ctx, target = self.ctx, self.ctx.project
+        if not target.moments:
             QMessageBox.information(self, "Analise um vídeo primeiro", "Ainda não há momentos analisados. Importe um vídeo e use “Analisar” (ou aguarde a análise automática).")
             return
         self._save()
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            plan = ctx.plan_worker(ctx.montage_options(mode, allow_reuse=allow_reuse, seed=ctx.project.montage.generation + 1 if mode == "new_parts" else 0))
-        finally:
-            QApplication.restoreOverrideCursor()
-        if plan.needs_decision and not allow_reuse:
-            dlg = ReuseDecisionDialog(plan, self)
-            if not dlg.exec():
+        # O worker recebe uma cópia profunda: não lê o modelo enquanto a timeline o modifica.
+        revision = target.revision
+        snapshot = type(target).from_dict(target.to_dict())
+        opts = ctx.montage_options(mode, allow_reuse=allow_reuse,
+                                   seed=target.montage.generation + 1 if mode == "new_parts" else 0)
+
+        def done(plan):
+            if ctx.project is not target or target.revision != revision:
+                self.sv.toast("warn", "A montagem foi descartada porque o projeto mudou durante o cálculo. Gere novamente.")
                 return
-            if dlg.choice == "reuse":
-                return self.generate(mode, True, silent)
-        if not plan.segments:
-            QMessageBox.information(self, "Sem material", "Não encontrei partes que atendam às regras atuais. " + " ".join(plan.notes))
-            return
-        ctx.apply_montage(plan)
-        st = plan.stats()
-        cats = ", ".join(f"{CATEGORY_LABELS.get(k, k)} {n}" for k, n in sorted(st["by_category"].items(), key=lambda kv: -kv[1])[:4])
-        self.sum_text.setText(f"{st['count']} cortes · {format_duration(plan.total_seconds)} (pedido {format_duration(plan.target_seconds)}) · média {st['avg_clip']:.1f}s por corte\n{cats}"
-                              + (f"\n{st['reused']} corte(s) reutilizado(s) — marcados na timeline" if st["reused"] else "")
-                              + ("\n" + "\n".join(plan.notes) if plan.notes else ""))
-        self.sv.toast("ok", f"Montagem pronta: {st['count']} cortes, {format_duration(plan.total_seconds)}.")
-        for n in plan.notes:
-            self.sv.toast("warn", n)
-        self.refresh_inventory()
-        self.generated.emit()
+            if plan.needs_decision and not allow_reuse:
+                dlg = ReuseDecisionDialog(plan, self)
+                if not dlg.exec():
+                    return
+                if dlg.choice == "reuse":
+                    return self.generate(mode, True, silent)
+            if not plan.segments:
+                QMessageBox.information(self, "Sem material", "Não encontrei partes que atendam às regras atuais. " + " ".join(plan.notes))
+                return
+            ctx.apply_montage(plan)
+            st = plan.stats()
+            cats = ", ".join(f"{CATEGORY_LABELS.get(k, k)} {n}" for k, n in sorted(st["by_category"].items(), key=lambda kv: -kv[1])[:4])
+            self.sum_text.setText(f"{st['count']} cortes · {format_duration(plan.total_seconds)} (pedido {format_duration(plan.target_seconds)}) · média {st['avg_clip']:.1f}s por corte\n{cats}"
+                                  + (f"\n{st['reused']} corte(s) reutilizado(s) — marcados na timeline" if st["reused"] else "")
+                                  + ("\n" + "\n".join(plan.notes) if plan.notes else ""))
+            self.sv.toast("ok", f"Montagem pronta: {st['count']} cortes, {format_duration(plan.total_seconds)}.")
+            for note in plan.notes:
+                self.sv.toast("warn", note)
+            self.refresh_inventory()
+            self.generated.emit()
+
+        self.sv.run("Gerando montagem com IA", lambda tok, pg: ctx.plan_worker(opts, snapshot, tok),
+                    done, lambda msg: self.sv.toast("err", f"Falha ao gerar montagem: {msg}"), group="montage")
