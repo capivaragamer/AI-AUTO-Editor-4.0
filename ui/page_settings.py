@@ -186,7 +186,7 @@ class SettingsPage(QWidget):
         self.check(f, "Limpar automaticamente o que foi usado há mais tempo", c, "auto_cleanup")
         self.sizes = label("", "muted", wrap=True)
         f.addRow("Em uso", self.sizes)
-        names = {"thumbs": "Miniaturas", "waveforms": "Formas de onda", "proxies": "Proxies", "analysis": "Análises", "previews": "Prévias e partes", "pcm": "Áudio original (PCM)", "tmp": "Temporários"}
+        names = {"thumbs": "Miniaturas", "waveforms": "Formas de onda", "proxies": "Proxies", "analysis": "Análises", "previews": "Prévias e partes", "pcm": "Áudio original (PCM)", "strips": "Tiras de cenas", "text": "Transcrições", "tmp": "Temporários"}
         for k in KINDS:
             b = make_button(f"Limpar {names[k].lower()}", "trash", "flat")
             b.clicked.connect(lambda _c=False, k=k: self._clear(k))
