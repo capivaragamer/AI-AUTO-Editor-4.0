@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget,
 )
 
+from capivara_editor.analysis.orchestrator import AnalysisReport
+from capivara_editor.analysis.worker import AnalysisWorker
 from capivara_editor.core.contracts import MediaAsset, MediaKind
 from capivara_editor.core.project import Clip, Project, Track, TrackKind
 from capivara_editor.editing.commands import AddClip, Editor, MoveClip, SplitClip, TrimClip
@@ -36,6 +38,8 @@ class MainWindow(QMainWindow):
         self._export_thread: QThread | None = None
         self._export_worker: ExportWorker | None = None
         self._export_cancel = threading.Event()
+        self._analysis_thread: QThread | None = None
+        self._analysis_worker: AnalysisWorker | None = None
         self._render_mode = "export"
         self._timeline_preview_active = False
         self._render_project_version = self.editor.project.version if hasattr(self, "editor") else 0
@@ -71,13 +75,14 @@ class MainWindow(QMainWindow):
         self.redo_button = QPushButton("Refazer")
         self.save_button = QPushButton("Salvar projeto")
         self.preview_timeline_button = QPushButton("Pré-visualizar timeline")
+        self.analyze_button = QPushButton("Analisar e montar com IA")
         self.export_button = QPushButton("Exportar MP4")
         self.cancel_export_button = QPushButton("Cancelar exportação")
         self.cancel_export_button.setEnabled(False)
         self.status_label = QLabel("Pronto")
         for button in (self.import_button, self.add_button, self.split_button,
                        self.undo_button, self.redo_button, self.save_button,
-                       self.preview_timeline_button, self.export_button, self.cancel_export_button):
+                       self.preview_timeline_button, self.analyze_button, self.export_button, self.cancel_export_button):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         toolbar.addWidget(self.status_label)
@@ -115,6 +120,7 @@ class MainWindow(QMainWindow):
         self.redo_button.clicked.connect(self._redo)
         self.save_button.clicked.connect(self._save_project)
         self.preview_timeline_button.clicked.connect(self._start_timeline_preview)
+        self.analyze_button.clicked.connect(self._start_ai_analysis)
         self.export_button.clicked.connect(self._start_export)
         self.cancel_export_button.clicked.connect(self._cancel_export)
         self.media_list.itemDoubleClicked.connect(self._preview_selected_media)
@@ -218,8 +224,7 @@ class MainWindow(QMainWindow):
         )
         self._start_background_render(settings, mode="preview")
 
-    def _start_export(self) -> None:
-        if self._export_thread is not None and self._export_thread.isRunning():
+""        if self._export_thread is not None and self._export_thread.isRunning():
             return
         output, _ = QFileDialog.getSaveFileName(
             self, "Exportar vídeo", str(Path.home() / "Videos" / "Capivara_Export.mp4"),
@@ -297,6 +302,10 @@ class MainWindow(QMainWindow):
         self._export_thread = None
 
     def closeEvent(self, event) -> None:
+        if self._analysis_thread is not None and self._analysis_thread.isRunning():
+            self.status_label.setText("A analise IA esta em andamento; aguarde a conclusao antes de fechar.")
+            event.ignore()
+            return
         if self._export_thread is not None and self._export_thread.isRunning():
             self._export_cancel.set()
             if not self._export_thread.wait(6000):
