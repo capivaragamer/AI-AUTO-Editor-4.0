@@ -43,7 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     multiprocessing.freeze_support()
     from app.version import APP_NAME, __version__
     if "--version" in argv:
-        print(f"{APP_NAME} {__version__}")
+        # Executável PyInstaller windowed define sys.stdout=None.
+        if sys.stdout is not None:
+            print(f"{APP_NAME} {__version__}")
         return 0
     _add_cuda_dll_dirs()
     if "--selftest" in argv:
