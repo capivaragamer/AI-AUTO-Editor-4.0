@@ -12,11 +12,16 @@ $version = (Select-String -Path "app\version.py" -Pattern '__version__ = "(.+)"'
 Write-Host "== AI AUTO EDITOR $version ==" -ForegroundColor Cyan
 
 # 1) Python e ambiente virtual
-$py = "py -$PythonVersion"
-try { & py "-$PythonVersion" --version } catch { throw "Python $PythonVersion não encontrado. Instale em python.org (64 bits, marque 'py launcher')." }
-if (-not (Test-Path ".venv-build")) { & py "-$PythonVersion" -m venv .venv-build }
+& py "-$PythonVersion" --version
+if ($LASTEXITCODE -ne 0) { throw "Python $PythonVersion não encontrado. Instale em python.org (64 bits, marque 'py launcher')." }
+if (-not (Test-Path ".venv-build")) {
+    & py "-$PythonVersion" -m venv .venv-build
+    if ($LASTEXITCODE -ne 0) { throw "Não consegui criar .venv-build com Python $PythonVersion." }
+}
 $vpy = Join-Path $root ".venv-build\Scripts\python.exe"
+if (-not (Test-Path -LiteralPath $vpy)) { throw "Python do ambiente .venv-build não foi encontrado." }
 & $vpy -m pip install --upgrade pip wheel | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar pip/wheel no ambiente de build." }
 Write-Host "Instalando dependências (pode demorar na primeira vez)..." -ForegroundColor Cyan
 & $vpy -m pip install -r requirements-dev.txt
 if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar as dependências." }
@@ -43,8 +48,8 @@ if (-not ((Test-Path (Join-Path $ffDir "ffmpeg.exe")) -and (Test-Path (Join-Path
         $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
         try {
             foreach ($entry in $archive.Entries) {
-                $dest = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP $entry.FullName))
                 $base = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP "ffmpeg_extract")) + [System.IO.Path]::DirectorySeparatorChar
+                $dest = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($base, $entry.FullName))
                 if (-not $dest.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
                     throw "Caminho inseguro no ZIP do FFmpeg: $($entry.FullName)"
                 }
@@ -89,6 +94,8 @@ if ($LASTEXITCODE -ne 0) { throw "O executável não iniciou corretamente (--ver
 Write-Host "Autoteste do executável (gera relatório em %APPDATA%\AIAutoEditor\logs\autoteste_relatorio.txt)..." -ForegroundColor Cyan
 & (Join-Path $app "AIAutoEditor.exe") --selftest
 if ($LASTEXITCODE -ne 0) { throw "O autoteste do executável falhou (código $LASTEXITCODE). O pacote não será criado." }
+$report = Join-Path $env:APPDATA "AIAutoEditor\logs\autoteste_relatorio.txt"
+if (-not (Test-Path -LiteralPath $report)) { throw "O executável terminou sem gerar o relatório de autoteste esperado: $report" }
 
 # 6) Pacote portátil e instalador
 $zipOut = Join-Path $root "dist\AIAutoEditor-portatil-$version.zip"
@@ -97,7 +104,11 @@ Compress-Archive -Path $app -DestinationPath $zipOut
 Write-Host "Portátil: $zipOut" -ForegroundColor Green
 if (-not $NoInstaller) {
     $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($iscc) { & $iscc "/DAppVersion=$version" installer\installer.iss; Write-Host "Instalador em dist\" -ForegroundColor Green }
+    if ($iscc) {
+        & $iscc "/DAppVersion=$version" installer\installer.iss
+        if ($LASTEXITCODE -ne 0) { throw "Inno Setup falhou ao gerar o instalador." }
+        Write-Host "Instalador em dist\" -ForegroundColor Green
+    }
     else { Write-Warning "Inno Setup 6 não encontrado: gerei só a versão portátil. (jrsoftware.org/isinfo.php)" }
 }
 Write-Host "Pronto! Abra dist\AIAutoEditor\AIAutoEditor.exe" -ForegroundColor Green
