@@ -47,7 +47,14 @@ def _serialize(data: dict) -> str:
 
 
 def _migrate(doc: dict) -> dict:
-    """Atualiza arquivos de esquemas anteriores. (Hoje só existe o esquema 4: ponto único para evoluir.)"""
+    """Valida a versão antes de materializar o modelo; nunca descarta campos de um projeto mais novo."""
+    schema = doc.get("schema", 1)
+    if not isinstance(schema, int) or schema < 1:
+        raise ValueError("versão do esquema do projeto inválida")
+    if schema > PROJECT_SCHEMA:
+        raise ValueError(f"este projeto usa o esquema {schema}, mas esta versão do aplicativo suporta até {PROJECT_SCHEMA}. Atualize o AI AUTO EDITOR antes de salvar.")
+    if schema < PROJECT_SCHEMA:
+        log.warning("abrindo projeto de esquema antigo (%s); campos novos receberão os valores padrão", schema)
     proj = doc.get("project")
     if not isinstance(proj, dict):
         raise ValueError("arquivo sem a seção 'project'")
