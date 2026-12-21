@@ -2,7 +2,7 @@ AI AUTO EDITOR — CHECKPOINT CENTRAL CLEAN-ROOM
 Repositorio: capivaragamer/AI-AUTO-Editor-4.0
 Branch ativa: rebuild/clean-room
 Versao: 5.0.0.dev0
-HEAD registrado neste checkpoint: 6ecc670c4d8e9940ca6376b287999e1232c7c8f9
+HEAD registrado neste checkpoint: a4cdbe5f7d004ca06a3a261ccf306d186bb7ef06
 
 DECISAO DE ARQUITETURA
 A implementacao antiga nao e base da nova versao. A branch clean-room foi criada com arvore de arquivos nova, sem os pacotes Python antigos. O historico anterior pode permanecer como ancestral Git, mas nenhum codigo antigo foi copiado/importado. A main so sera substituida quando a nova versao estiver integrada, validada e pronta para entrega.
@@ -26,10 +26,13 @@ VALIDACAO REMOTA OBSERVADA
 - Run 50719059386: SUCCESS — interface PySide6 e timeline inicial.
 - Run 50719151454: SUCCESS — restauracao da biblioteca.
 - Run 50719259530: EM ANDAMENTO no momento deste checkpoint — restauracao de projeto e testes correspondentes.
+- Run 50719369306: SUCCESS — documentação e checkpoint.
+- Run 50719449953: EM ANDAMENTO — preview Qt Multimedia.
+- Testes de drag/trim da timeline foram adicionados após o último run; aguardando execução no CI.
 CI remoto nao substitui validacao no PC fisico Windows/RTX 3070.
 
 NAO IMPLEMENTADO / NAO DECLARAR PRONTO
-Preview real, render/export, NVENC, extratores de IA, modelos instalados, montagem automatica final, anti-repeticao, instalador e validacao com gameplay real.
+Preview Qt Multimedia foi implementado como painel inicial, mas codecs e sincronizacao real ainda precisam de validacao. Render/export, NVENC, extratores de IA, modelos instalados, montagem automatica final, anti-repeticao, instalador e validacao com gameplay real ainda nao estao implementados.
 
 PROXIMAS ETAPAS
 1. Fechar CI da revisao atual e corrigir qualquer falha.
