@@ -19,9 +19,10 @@ def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
     boom = bass_dom * ramp(g["low_jump"], 8, 28)
     explosion = clip01(boom * ramp(g["loud"], 4, 14))
     gun_raw = clip01(ramp(g["onset_rate"], 3.0, 7.0) * ramp(flat_rel, 0.06, 0.22) * ramp(lift, 5, 14))
-    # rajada = transientes que PERSISTEM por ~1 s; uma explosão/colisão tem 1–3 janelas de transiente e não é "tiroteio"
-    persist = np.convolve((gun_raw > 0.5).astype(np.float32), np.ones(5, np.float32) / 5, mode="same")
-    gun = clip01(gun_raw * ramp(persist, 0.55, 0.8))
+    # Rajadas curtas podem durar menos de 1 s. Mantemos os requisitos de ruído,
+    # transientes e elevação local, mas aceitamos 2–3 janelas consecutivas.
+    persist = np.convolve((gun_raw > 0.5).astype(np.float32), np.ones(3, np.float32) / 3, mode="same")
+    gun = clip01(gun_raw * ramp(persist, 0.4, 0.75))
     voiced = ramp(g["period"], 0.42, 0.6)                                   # som com altura definida (voz) não é "batida"
     impact = clip01(ramp(g["crest"], 11, 21) * ramp(lift, 7, 18) * (1 - 0.5 * explosion) * (1 - voiced))
     surprise = clip01(ramp(g["loud"], 8, 20))                              # pico súbito de volume, qualquer origem
