@@ -20,7 +20,8 @@ class OllamaClient:
         self.model = model
         self.timeout = timeout
 
-    def _req(self, path: str, payload: dict | None = None, timeout: float | None = None, stream: bool = False):
+    def _req(self, path: str, payload: dict | None = None, timeout: float | None = None, stream: bool = False,
+             token: CancelToken | None = None):
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         req = urllib.request.Request(self.url + path, data=data, headers={"Content-Type": "application/json"},
                                      method="POST" if payload is not None else "GET")
@@ -28,7 +29,24 @@ class OllamaClient:
             resp = urllib.request.urlopen(req, timeout=timeout or self.timeout)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise OllamaError(f"Ollama indisponível em {self.url}: {exc}") from exc
-        return resp if stream else json.loads(resp.read().decode("utf-8") or "{}")
+        if token:
+            token.on_cancel(resp.close)
+        if stream:
+            return resp
+        try:
+            raw = resp.read()
+            if token:
+                token.check()
+            data = json.loads(raw.decode("utf-8") or "{}")
+            if not isinstance(data, dict):
+                raise OllamaError("Ollama retornou uma resposta JSON que não é um objeto.")
+            return data
+        except (UnicodeDecodeError, json.JSONDecodeError, OSError, ValueError) as exc:
+            if token and token.cancelled:
+                token.check()
+            raise OllamaError(f"Resposta inválida ou interrompida do Ollama: {exc}") from exc
+        finally:
+            resp.close()
 
     # ---------------------------------------------------------------- status
     def available(self) -> bool:
@@ -54,10 +72,13 @@ class OllamaClient:
         return False
 
     # ---------------------------------------------------------------- uso
-    def generate_json(self, prompt: str, system: str = "", keep_alive: str = "3m", num_ctx: int = 4096) -> dict | None:
+    def generate_json(self, prompt: str, system: str = "", keep_alive: str = "3m", num_ctx: int = 4096,
+                      token: CancelToken | None = None) -> dict | None:
+        if token:
+            token.check()
         payload = {"model": self.model, "prompt": prompt, "system": system, "stream": False, "format": "json",
                    "keep_alive": keep_alive, "options": {"temperature": 0.2, "num_ctx": num_ctx}}
-        out = self._req("/api/generate", payload)
+        out = self._req("/api/generate", payload, token=token)
         return extract_json(out.get("response", ""))
 
     def unload(self) -> None:
@@ -68,19 +89,25 @@ class OllamaClient:
             pass
 
     def pull(self, name: str, on_progress: Callable[[float, str], None] | None = None, token: CancelToken | None = None) -> None:
-        resp = self._req("/api/pull", {"name": name, "stream": True}, timeout=3600, stream=True)
+        resp = self._req("/api/pull", {"name": name, "stream": True}, timeout=3600, stream=True, token=token)
         try:
             for raw in resp:
                 if token:
                     token.check()
                 try:
                     d = json.loads(raw.decode("utf-8"))
-                except ValueError:
+                except (UnicodeDecodeError, ValueError):
+                    continue
+                if not isinstance(d, dict):
                     continue
                 if d.get("error"):
                     raise OllamaError(d["error"])
                 if on_progress and d.get("total"):
                     on_progress(d.get("completed", 0) / d["total"], d.get("status", ""))
+        except (OSError, ValueError) as exc:
+            if token and token.cancelled:
+                token.check()
+            raise OllamaError(f"Download do modelo Ollama foi interrompido: {exc}") from exc
         finally:
             resp.close()
 
