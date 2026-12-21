@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from capivara_editor.core.project import Clip, Project, Track, TrackKind
+
+
+class ProjectStore:
+    """SQLite project store; writes are transactional and schema-versioned."""
+
+    SCHEMA_VERSION = 1
+
+    def __init__(self, database: Path) -> None:
+        self.database = Path(database)
+        self.database.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS projects (project_id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL)"
+            )
+            connection.execute(
+                "INSERT OR REPLACE INTO metadata(key, value) VALUES('schema_version', ?)",
+                (str(self.SCHEMA_VERSION),),
+            )
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database, timeout=15)
+        connection.execute("PRAGMA foreign_keys=ON")
+        return connection
+
+    @staticmethod
+    def _encode(project: Project) -> str:
+        return json.dumps({
+            "project_id": project.project_id,
+            "name": project.name,
+            "version": project.version,
+            "frame_rate_num": project.frame_rate_num,
+            "frame_rate_den": project.frame_rate_den,
+            "tracks": [{
+                "track_id": track.track_id,
+                "name": track.name,
+                "kind": track.kind.value,
+                "muted": track.muted,
+                "locked": track.locked,
+                "clips": [{
+                    "clip_id": clip.clip_id,
+                    "asset_id": clip.asset_id,
+                    "source_in": clip.source_in,
+                    "source_out": clip.source_out,
+                    "timeline_start": clip.timeline_start,
+                    "speed": clip.speed,
+                    "muted": clip.muted,
+                } for clip in track.clips],
+            } for track in project.tracks],
+        }, ensure_ascii=False, separators=(",", ":"))
+
+    @staticmethod
+    def _decode(payload: str) -> Project:
+        data = json.loads(payload)
+        tracks = tuple(
+            Track(
+                name=item["name"],
+                kind=TrackKind(item["kind"]),
+                track_id=item["track_id"],
+                muted=item["muted"],
+                locked=item["locked"],
+                clips=tuple(Clip(**clip) for clip in item["clips"]),
+            )
+            for item in data["tracks"]
+        )
+        return Project(
+            project_id=data["project_id"],
+            name=data["name"],
+            version=data["version"],
+            frame_rate_num=data["frame_rate_num"],
+            frame_rate_den=data["frame_rate_den"],
+            tracks=tracks,
+        )
+
+    def save(self, project: Project) -> None:
+        payload = self._encode(project)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT INTO projects(project_id, name, payload, schema_version) VALUES(?, ?, ?, ?) "
+                "ON CONFLICT(project_id) DO UPDATE SET name=excluded.name, payload=excluded.payload, schema_version=excluded.schema_version",
+                (project.project_id, project.name, payload, self.SCHEMA_VERSION),
+            )
+
+    def load(self, project_id: str) -> Project:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT payload, schema_version FROM projects WHERE project_id=?", (project_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"projeto nao encontrado: {project_id}")
+        payload, schema_version = row
+        if schema_version != self.SCHEMA_VERSION:
+            raise RuntimeError(f"schema de projeto incompatível: {schema_version}")
+        return self._decode(payload)
+
+    def list_projects(self) -> list[tuple[str, str]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT project_id, name FROM projects ORDER BY name COLLATE NOCASE"
+            ).fetchall()
+        return [(str(project_id), str(name)) for project_id, name in rows]

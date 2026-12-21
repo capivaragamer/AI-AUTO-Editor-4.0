@@ -1,0 +1,12 @@
+SUBSISTEMA 01 — FUNDACAO, DOMINIO, EDICAO E PERSISTENCIA
+Branch: rebuild/clean-room
+
+CR-BOOT-001 — pacote Python, inicializacao Qt minima, contrato MediaAsset e CI Windows. Implementado. CI: run 50718279334 SUCCESS.
+
+CR-DOMAIN-001 — entidades imutaveis Project/Track/Clip, frame rate racional, validacao de intervalos e sobreposicao. Implementado nesta etapa.
+CR-EDIT-001 — comandos AddClip/RemoveClip/MoveClip, estado atomico e pilhas undo/redo com snapshots imutaveis. Implementado nesta etapa.
+CR-STORE-001 — persistencia SQLite transacional, schema versionado e round-trip JSON interno. Implementado nesta etapa.
+CR-MEDIA-001 — MediaProbe via ffprobe com timeout, erros explicitos e streams de audio/video. Implementado nesta etapa.
+
+Testes adicionados: dominio/edicao, atomicidade, faixa bloqueada, undo/redo, persistencia e parsing ffprobe. Aguardando CI desta revisao.
+Limites conhecidos: MoveClip e undo/redo estao cobertos por snapshot de estado anterior no Editor; API de comandos ainda sera refinada para split/trim/transferencia entre faixas. Nenhum preview, render ou modelo IA foi integrado nesta etapa.

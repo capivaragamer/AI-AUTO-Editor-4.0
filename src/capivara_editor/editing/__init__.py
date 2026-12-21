@@ -1,0 +1,1 @@
+"""Operacoes transacionais do editor."""
