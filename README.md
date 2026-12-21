@@ -1,37 +1,47 @@
-# AI Auto Editor — reconstrução clean-room
+# AI Auto Editor — Capivara Sulista (clean-room rewrite)
 
-Aplicativo local de edição de gameplays para Windows 11, com interface PySide6, análise multimodal de mídia, montagem automática revisável, timeline manual e exportação FFmpeg/NVENC.
+Aplicativo local de edição de gameplays para Windows 11. Esta branch é uma reconstrução integral: a árvore de código foi criada do zero e não contém dependências dos módulos Python antigos.
 
-## Estado
+## Estado real da implementação
 
-Esta branch inicia uma implementação nova. Nenhum módulo Python da implementação anterior é importado ou reutilizado. O código antigo poderá ser consultado apenas como referência de requisitos e comportamento esperado.
+**Versão:** 5.0.0.dev0  
+**Branch:** `rebuild/clean-room`  
+**Estado:** núcleo de domínio, edição, persistência, ingestão de mídia, interface inicial e fusão de evidências implementados. Ainda não é um editor completo nem um executável.
 
-**Estado atual: fundação do projeto. Ainda não é um editor funcional nem um executável.**
+Já existe:
+- Projeto, faixas e clips imutáveis com validação de intervalos e sobreposições.
+- Operações de adicionar, mover, remover, aparar e dividir clips.
+- Undo/redo transacional por snapshots.
+- Timeline Qt inicial com seleção, playhead, arraste para mover e aparar, divisão e atalhos de undo/redo.
+- Importação local de áudio/vídeo com ffprobe, fingerprint de conteúdo e deduplicação.
+- Biblioteca de mídia e projetos persistidos em SQLite; restauração do projeto salvo mais recente.
+- Base de fusão multimodal conservadora para eventos de gameplay, sem classificar fala ou música genérica como ação e bloqueando falsos positivos fortes de loading/menu.
+- CI em Windows com Python 3.12, PySide6 real, compilação e pytest.
 
-## Ambiente-alvo
+Ainda falta:
+- Preview real sincronizado de áudio/vídeo.
+- Render/export FFmpeg com NVENC e fallback, incluindo verificação de saída.
+- Timeline completa com multisseleção, zoom, scroll refinado, ripple, transições e edição avançada.
+- Extratores reais de áudio/visão, adaptadores e downloads dos modelos de IA.
+- Montagem automática baseada em evidências e histórico anti-repetição.
+- Avaliação com vídeos reais, testes no PC RTX 3070 e instalador Windows.
 
-- Windows 11 x64; Python 3.12.
-- PySide6/Qt 6.
-- FFmpeg/ffprobe; NVENC quando disponível, com fallback explícito.
-- NVIDIA RTX 3070 8 GB como alvo de aceleração local.
-- Modelos descarregados sob demanda, com versões, hashes e licença registrados.
-
-## Desenvolvimento
+## Ambiente de desenvolvimento
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
-python -m pytest
+python -m pytest -v
 python -m capivara_editor
 ```
 
 ## Regras da reconstrução
 
-1. Implementar uma função por vez, com contrato e testes antes de avançar.
-2. Nenhum módulo antigo é dependência da nova arquitetura.
-3. Não declarar integração de modelo, aceleração GPU, NVENC ou teste Windows sem evidência executada.
+1. Nenhum módulo da implementação antiga pode ser importado, copiado ou adaptado.
+2. Cada subsistema deve ter contratos claros e testes antes da integração.
+3. Não declarar modelo, GPU ou NVENC funcional sem execução real e medição.
 4. Falhas de backend devem ser visíveis; nunca mascaradas como sucesso.
-5. Preservar os requisitos de interface escura azul-marinho, timeline multifaixas, preview, áudio, projetos, histórico e montagem editável.
-6. Registrar progresso incremental nos arquivos `docs/checkpoints/`.
+5. Preservar edição local, montagem automática editável, timeline multifaixas, áudio, projetos e interface escura azul-marinho.
+6. Registrar decisões, testes, SHA e pendências em `docs/CHECKPOINT_BASE_PROJETO.txt`.

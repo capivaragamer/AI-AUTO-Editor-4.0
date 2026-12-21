@@ -1,0 +1,41 @@
+AI AUTO EDITOR — CHECKPOINT CENTRAL CLEAN-ROOM
+Repositorio: capivaragamer/AI-AUTO-Editor-4.0
+Branch ativa: rebuild/clean-room
+Versao: 5.0.0.dev0
+HEAD registrado neste checkpoint: 6ecc670c4d8e9940ca6376b287999e1232c7c8f9
+
+DECISAO DE ARQUITETURA
+A implementacao antiga nao e base da nova versao. A branch clean-room foi criada com arvore de arquivos nova, sem os pacotes Python antigos. O historico anterior pode permanecer como ancestral Git, mas nenhum codigo antigo foi copiado/importado. A main so sera substituida quando a nova versao estiver integrada, validada e pronta para entrega.
+
+IMPLEMENTADO
+- CR-BOOT: pacote Python 3.12, PySide6 e CI Windows.
+- CR-DOMAIN: Project, Track, Clip e invariantes.
+- CR-EDIT: AddClip, RemoveClip, MoveClip, TrimClip, SplitClip, undo/redo atomico.
+- CR-TIMELINE: escala frame-accurate e widget Qt inicial com selecao, playhead, drag, trim e split.
+- CR-STORE: SQLite transacional, projetos e assets, restauracao do projeto salvo mais recente.
+- CR-MEDIA: ffprobe, importacao local, fingerprint BLAKE2b e deduplicacao.
+- CR-UI: biblioteca visual, timeline inicial, importar, inserir, salvar, desfazer/refazer.
+- CR-ANALYSIS: tipos de evidencia e fusao conservadora para combate, kill, explosao, aeronave, colisao e humor.
+
+VALIDACAO REMOTA OBSERVADA
+- Run 50718279334: SUCCESS — fundacao inicial.
+- Run 50718593696: SUCCESS — dominio, edicao, persistencia, ffprobe.
+- Run 50718687928: SUCCESS — split/trim e geometria temporal.
+- Run 50718770650: SUCCESS — biblioteca local e SQLite.
+- Run 50718961554: SUCCESS — fusao de eventos.
+- Run 50719059386: SUCCESS — interface PySide6 e timeline inicial.
+- Run 50719151454: SUCCESS — restauracao da biblioteca.
+- Run 50719259530: EM ANDAMENTO no momento deste checkpoint — restauracao de projeto e testes correspondentes.
+CI remoto nao substitui validacao no PC fisico Windows/RTX 3070.
+
+NAO IMPLEMENTADO / NAO DECLARAR PRONTO
+Preview real, render/export, NVENC, extratores de IA, modelos instalados, montagem automatica final, anti-repeticao, instalador e validacao com gameplay real.
+
+PROXIMAS ETAPAS
+1. Fechar CI da revisao atual e corrigir qualquer falha.
+2. Completar interacoes da timeline e testes de drag/trim/split.
+3. Construir preview sincronizado.
+4. Construir render plan e export FFmpeg verificavel; detectar NVENC e fallback.
+5. Implementar extratores audio/visao e adaptadores de modelos sob demanda.
+6. Implementar montagem automatica e avaliacao com clipes rotulados.
+7. Testar no Windows real e RTX 3070 antes de qualquer release/merge.
