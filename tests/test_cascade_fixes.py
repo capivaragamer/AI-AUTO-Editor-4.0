@@ -14,6 +14,7 @@ import numpy as np
 from analysis.signals_visual import VisualFeatures, visual_events
 from app.tasks import CancelToken, TaskManager
 from cache.manager import CacheManager, KINDS
+from ai.ollama import OllamaClient, OllamaError
 from editor.model import MediaRef, Project
 from history.store import UsageHistory
 from media.pcm import PcmCache
@@ -151,6 +152,32 @@ class CascadeReliabilityTests(unittest.TestCase):
             self.assertTrue(all(b >= a for a, b in zip(values, values[1:])), values)
         finally:
             manager.shutdown(wait=True)
+
+    def test_ollama_invalid_json_is_reported_as_ollama_error(self):
+        class Response:
+            def read(self):
+                return b"not-json"
+            def close(self):
+                pass
+
+        with patch("ai.ollama.urllib.request.urlopen", return_value=Response()):
+            with self.assertRaises(OllamaError):
+                OllamaClient()._req("/api/generate", {"prompt": "test"})
+
+    def test_ollama_request_close_unblocks_cancelled_generation(self):
+        token = CancelToken()
+
+        class Response:
+            def read(self):
+                token.cancel()
+                raise OSError("socket closed")
+            def close(self):
+                pass
+
+        with patch("ai.ollama.urllib.request.urlopen", return_value=Response()):
+            with self.assertRaises(Exception) as caught:
+                OllamaClient()._req("/api/generate", {"prompt": "test"}, token=token)
+        self.assertEqual(type(caught.exception).__name__, "Cancelled")
 
     def test_visual_motion_without_combat_evidence_is_not_action(self):
         n = 40
