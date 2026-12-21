@@ -402,6 +402,7 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         try:
+            self.sv.begin_shutdown()
             self.preview.shutdown()
             self.ctx.settings.save()
             self.ctx.shutdown()
