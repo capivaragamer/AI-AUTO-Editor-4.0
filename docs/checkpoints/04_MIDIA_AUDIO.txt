@@ -1,0 +1,44 @@
+CHECKPOINT — MIDIA / AUDIO / IMPORTACAO
+Projeto: AI Auto Editor 4.0
+Branch: rebuild/full-architecture
+Status inicial: PENDENTE DE AUDITORIA.
+
+ESCOPO
+- Importacao e validacao de arquivos.
+- FFprobe/FFmpeg e metadados.
+- Fingerprint, cache e thumbnails.
+- Decode de video e audio.
+- Extracao PCM/WAV para modelos de audio.
+- Mixer, volumes, fades, sincronizacao, trilhas e waveform.
+- Arquivos originais sempre preservados.
+
+REQUISITOS
+- Um servico consistente de probe/metadados.
+- Cache versionado e invalidado quando origem/versao muda.
+- Arquivos originais read-only; nunca sobrescrever fonte.
+- Tratar streams ausentes, VFR, timebase, audio multicanal e formatos incomuns.
+- Extracao de audio deve ter taxa/canais/formato explicitos e rastreaveis.
+- Evitar PyAV/FFmpeg metadata_errors e inconsistencias de timestamp.
+- Mixer compartilhado por preview e render para evitar diferenca de audio.
+- Cancelar subprocessos FFmpeg corretamente.
+
+AUDITORIA
+[ ] Identificar servicos de importacao, probe, cache e thumbnails.
+[ ] Mapear formatos suportados e validacoes.
+[ ] Verificar extracao de audio e conversoes.
+[ ] Auditar sincronizacao A/V e timestamps.
+[ ] Mapear mixer e aplicacao de volume/fade.
+[ ] Verificar cleanup de temporarios e processos.
+
+TESTES DE ACEITE
+[ ] MP4 H.264/AAC OBS.
+[ ] Arquivo sem audio.
+[ ] Audio-only e video-only.
+[ ] VFR e diferentes frame rates.
+[ ] Arquivo com stream/codificacao nao suportada gera erro claro.
+[ ] Cancelamento encerra FFmpeg e limpa temporarios.
+[ ] Originais nao sao alterados.
+[ ] Audio do preview corresponde ao export.
+
+ESTADO INICIAL
+Nenhuma alteracao ou teste novo registrado.
