@@ -115,6 +115,28 @@ class BEATsBackend:
         if gate is not None:
             gate.register_unloader("beats", self.unload)
 
+    def cache_identity(self) -> dict:
+        """Identidade estável do classificador para invalidar previsões acústicas obsoletas.
+
+        O cache não deve reutilizar probabilidades de outro checkpoint ou configuração
+        de janela. O stat evita recalcular SHA-256 de centenas de MB a cada análise.
+        """
+        try:
+            stat = self.path.stat()
+            checkpoint = {
+                "path": str(self.path.resolve()),
+                "size": stat.st_size,
+                "mtime_ns": stat.st_mtime_ns,
+            }
+        except OSError:
+            checkpoint = {"path": str(self.path), "missing": True}
+        return {
+            "backend": f"{type(self).__module__}.{type(self).__qualname__}",
+            "checkpoint": checkpoint,
+            "window_s": self.window_s,
+            "hop_s": self.hop_s,
+        }
+
     def available(self) -> tuple[bool, str]:
         if not self.path.is_file():
             return False, f"Checkpoint BEATs não instalado: {self.path}"
