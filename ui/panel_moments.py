@@ -152,7 +152,10 @@ class MomentsPanel(QWidget):
         self.refresh_media()
 
     # ------------------------------------------------------------------ vídeos e análise
-    def _project_changed(self, _change) -> None:
+    def _project_changed(self, change) -> None:
+        # projectChanged também carrega ChangeSets de edição; None significa troca de projeto.
+        if change is not None:
+            return
         if self._task is not None:
             self.ctx.tasks.cancel(self._task.id)
         self._task = None
