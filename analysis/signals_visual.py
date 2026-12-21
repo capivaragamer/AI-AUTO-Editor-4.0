@@ -191,7 +191,7 @@ def visual_events(v: VisualFeatures) -> dict[str, np.ndarray]:
     action = clip01(np.maximum.reduce([
         explosion,
         0.7 * shake * np.maximum(fire, chaos),
-        0.6 * chaos * np.maximum(fire, motion),
+        0.6 * chaos * np.maximum(fire, shake),
         0.45 * motion * np.maximum(fire, shake),
     ]))
     hud = ramp(g["hud_burst"], 2.5, 10.0) * (1 - 0.6 * motion)       # aviso na HUD com a cena relativamente parada
