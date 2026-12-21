@@ -25,25 +25,25 @@ if ($LASTEXITCODE -ne 0) { Write-Warning "Não consegui instalar as bibliotecas 
 
 # 2) FFmpeg (com NVENC) — baixado e verificado por SHA-256 em toda compilação
 $ffDir = Join-Path $root "installer\ffmpeg"
-    New-Item -ItemType Directory -Force -Path $ffDir | Out-Null
-    $zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
-    Write-Host "Baixando o FFmpeg (gyan.dev, build 'essentials' com NVENC)..." -ForegroundColor Cyan
-    Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
-    $checksumResponse = Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256"
-    $expected = [regex]::Match($checksumResponse.Content, "(?i)\b[0-9a-f]{64}\b").Value
-    if (-not $expected) { throw "O servidor não forneceu um SHA-256 válido para o FFmpeg. Compilação cancelada." }
-    $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
-    if ($expected -ine $actual) { throw "SHA-256 do FFmpeg não confere. O arquivo baixado foi rejeitado e a compilação foi cancelada." }
-    Write-Host "SHA-256 do FFmpeg verificado." -ForegroundColor Green
-    $tmp = Join-Path $env:TEMP "ffmpeg_extract"; if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-    Expand-Archive $zip -DestinationPath $tmp
-    $bin = Get-ChildItem $tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-    if (-not $bin) { throw "O pacote verificado não contém ffmpeg.exe." }
-    $probe = Join-Path $bin.DirectoryName "ffprobe.exe"
-    if (-not (Test-Path $probe)) { throw "O pacote verificado não contém ffprobe.exe." }
-    Copy-Item $bin.FullName $ffDir -Force
-    Copy-Item $probe $ffDir -Force
-    foreach ($lic in (Get-ChildItem $tmp -Recurse -Include "LICENSE*","README*" | Select-Object -First 2)) { Copy-Item $lic.FullName $ffDir -Force }
+New-Item -ItemType Directory -Force -Path $ffDir | Out-Null
+$zip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
+Write-Host "Baixando o FFmpeg (gyan.dev, build 'essentials' com NVENC)..." -ForegroundColor Cyan
+Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+$checksumResponse = Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256"
+$expected = [regex]::Match($checksumResponse.Content, "(?i)\b[0-9a-f]{64}\b").Value
+if (-not $expected) { throw "O servidor não forneceu um SHA-256 válido para o FFmpeg. Compilação cancelada." }
+$actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+if ($expected -ine $actual) { throw "SHA-256 do FFmpeg não confere. O arquivo baixado foi rejeitado e a compilação foi cancelada." }
+Write-Host "SHA-256 do FFmpeg verificado." -ForegroundColor Green
+$tmp = Join-Path $env:TEMP "ffmpeg_extract"; if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+Expand-Archive $zip -DestinationPath $tmp
+$bin = Get-ChildItem $tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+if (-not $bin) { throw "O pacote verificado não contém ffmpeg.exe." }
+$probe = Join-Path $bin.DirectoryName "ffprobe.exe"
+if (-not (Test-Path $probe)) { throw "O pacote verificado não contém ffprobe.exe." }
+Copy-Item $bin.FullName $ffDir -Force
+Copy-Item $probe $ffDir -Force
+foreach ($lic in (Get-ChildItem $tmp -Recurse -Include "LICENSE*","README*" | Select-Object -First 2)) { Copy-Item $lic.FullName $ffDir -Force }
 
 
 # 3) Testes (o núcleo roda inteiro, sem precisar de GPU)
