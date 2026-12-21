@@ -1,5 +1,6 @@
 import shutil
 import tempfile
+from contextlib import contextmanager
 import threading
 import time
 import unittest
@@ -26,7 +27,7 @@ from media.pcm import PcmCache
 from media.probe import probe_media
 from render.encoders import EncodeSettings
 from render.exporter import Exporter
-from render.validate import validate_output
+from render.validate import timestamp_quality, validate_output
 
 SR = 48000
 FPS = 30
@@ -100,6 +101,20 @@ class ExportTests(Base):
         return res
 
     # ------------------------------------------------------------------ cortes, ordem, quadros
+    def test_export_enters_gpu_gate_before_render_and_releases_after(self):
+        events = []
+        class FakeGate:
+            @contextmanager
+            def use(self, owner):
+                events.append(("enter", owner))
+                yield
+                events.append(("exit", owner))
+        self.e.add_media_clip(self.m_src.id, "V1", 0, src_in=1.0, duration=1.0)
+        exporter = Exporter(self.p, self.cache, self.cfg, self.hw, self.profile, self.pcm, self.hist, gate=FakeGate())
+        result = exporter.export(self.out, self.es())
+        self.assertTrue(result.validation.ok, result.validation.problems)
+        self.assertEqual(events, [("enter", "nvenc"), ("exit", "nvenc")])
+
     def test_cuts_order_and_every_frame_match_the_model(self):
         a = self.e.add_media_clip(self.m_src.id, "V1", 0, src_in=1.0, duration=1.0)
         b = self.e.add_media_clip(self.m_src.id, "V1", 1.0, src_in=5.0, duration=1.5)
@@ -291,6 +306,15 @@ class ExportTests(Base):
         self.assertEqual(list(self.cache.dir("tmp").glob("aae_*")), [])
         self.assertEqual(list((self.cache.dir("previews") / "chunks").glob("*.part")), [])
         self.assertEqual(len(self.hist.list_exports()), before)
+
+    def test_timestamp_quality_detects_gaps_and_duplicate_frames(self):
+        dt = 1.0 / 30.0
+        q = timestamp_quality([0.0, dt, 2 * dt, 4 * dt, 4 * dt, 5 * dt], 30.0)
+        self.assertEqual(q["gaps"], 1)
+        self.assertEqual(q["duplicates"], 1)
+        clean = timestamp_quality([0.0, dt, 2 * dt, 3 * dt], 30.0)
+        self.assertEqual(clean["gaps"], 0)
+        self.assertEqual(clean["duplicates"], 0)
 
     def test_validation_catches_truncated_and_wrong_files(self):
         self.e.add_media_clip(self.m_src.id, "V1", 0, src_in=0.0, duration=3.0)

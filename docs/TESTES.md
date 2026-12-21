@@ -1,7 +1,7 @@
 # Testes — o que foi executado e o resultado
 
-Executados neste ambiente (Linux, 1 núcleo, sem GPU, FFmpeg 6.1 real, sem PySide6) com `python -m unittest discover -s tests -t .`.
-**147 testes, todos passando, em duas rodadas consecutivas** (~90 s).
+A execução mais recente da suíte no GitHub Actions ocorreu em **Windows, Python 3.12 e FFmpeg**, em 20/12/2026:
+`python -m unittest discover -v` — **170 testes aprovados** em 154,4 s. O histórico de 147 testes em Linux descrito abaixo é a linha de base usada para organizar as suítes; desde então foram acrescentados testes de regressão.
 
 | Suíte | Testes | O que prova |
 |---|---:|---|
@@ -32,3 +32,17 @@ exportação lendo o projeto de outra thread · arrasto da biblioteca removendo 
 ## O que NÃO foi executado
 
 Qt real (execute `DIAGNOSTICO.bat`), Windows/PyInstaller/instalador, NVENC/GPU, Faster-Whisper real, Ollama/Qwen real, gameplay real, reprodução de áudio pelo `QMediaPlayer`.
+
+
+## Validação adicional de build Windows
+
+O workflow `.github/workflows/windows-tests.yml` agora possui um segundo job, dependente da aprovação dos testes:
+- instala dependências de build em Windows;
+- executa `installer/build_exe.ps1 -SkipTests -NoInstaller -SkipGpuDeps`;
+- gera o pacote portátil com PyInstaller;
+- executa `--version` e `--selftest` no executável empacotado, com PySide6 real;
+- publica o ZIP como artefato temporário do Actions (retenção de 7 dias).
+
+**Esse job ainda precisa concluir com sucesso no commit que introduziu a mudança.** Ele valida o empacotamento e o smoke test de Qt no Windows hospedado pelo GitHub, mas não substitui o teste na RTX 3070, o uso dos pesos de IA opcionais nem a avaliação com gravações reais de gameplay.
+
+O script de build foi endurecido: SHA-256 do FFmpeg agora é obrigatório; ausência de hash, divergência, falta de ffprobe, falha no PyInstaller, falha em `--version`, falha no `--selftest` ou ZIP inválido interrompem a geração. O parâmetro `-SkipGpuDeps` existe apenas para builds de validação sem as bibliotecas CUDA opcionais; a compilação final com os modelos avançados deve usar o ambiente preparado por `INSTALAR_IA_GPU.bat`.

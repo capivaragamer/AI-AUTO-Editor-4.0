@@ -249,9 +249,31 @@ class TimelineController:
         if button == BTN_RIGHT:
             return
         try:
+            # Qt/Windows pode coalescer ou não entregar um mouseMove entre o press e
+            # o release. O release também é uma posição válida para reconhecer o
+            # gesto: não exigir um evento intermediário para mover/aparar/selecionar.
+            if st in ("CLIP_PRESS", "TRIM_PRESS", "BOX_PENDING"):
+                px, py = self._press.get("x", x), self._press.get("y", y)
+                if abs(x - px) + abs(y - py) >= DRAG_PX:
+                    if st == "CLIP_PRESS":
+                        self.state = "MOVE"
+                    elif st == "TRIM_PRESS":
+                        self.state = "TRIM"
+                    else:
+                        self.state = "BOX"
+                    st = self.state
+                    if st == "BOX":
+                        self._box_update(x, y)
+                    else:
+                        self._drag_update(x, y, mods)
+
             if st == "MOVE":
+                # Recalcula a prévia na coordenada exata do release para que
+                # validação, snap e resultado confirmado sejam sempre iguais.
+                self._drag_update(x, y, mods)
                 self._commit_move(x, y, mods)
             elif st == "TRIM":
+                self._drag_update(x, y, mods)
                 self._commit_trim(x, mods)
             elif st == "CLIP_PRESS":
                 if self._press.get("collapse") and not (self._press["mods"] & (MOD_SHIFT | MOD_CTRL)):

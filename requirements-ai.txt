@@ -1,0 +1,15 @@
+-r requirements.txt
+huggingface_hub>=0.28
+silero-vad>=6.0
+scenedetect>=0.6.4
+ultralytics-thop>=2.0
+PyYAML>=6.0
+tqdm>=4.66
+matplotlib>=3.8
+requests>=2.31
+polars>=1.0
+safetensors>=0.4
+scipy>=1.11
+pandas>=2.0
+seaborn>=0.11
+py-cpuinfo>=9.0

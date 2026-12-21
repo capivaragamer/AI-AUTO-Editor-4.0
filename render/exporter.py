@@ -67,7 +67,9 @@ def filter_flag() -> str:
     global _slash_ok
     if _slash_ok is None:
         import tempfile
-        f = Path(tempfile.mkstemp(suffix=".txt")[1])
+        fd, name = tempfile.mkstemp(suffix=".txt")
+        os.close(fd)  # Windows não permite apagar o arquivo enquanto o handle do mkstemp está aberto.
+        f = Path(name)
         try:
             f.write_text("color=c=black:s=64x64:d=0.1[v]", encoding="utf-8")
             r = ff.run(["ffmpeg", "-v", "error", "-nostdin", "-/filter_complex", str(f), "-map", "[v]", "-f", "null", "-"], timeout=20, check=False)
@@ -81,8 +83,9 @@ def filter_flag() -> str:
 
 class Exporter:
     def __init__(self, project: Project, cache: CacheManager, cfg: Settings, hw: HardwareInfo, profile: Profile,
-                 pcm: PcmCache, history: UsageHistory | None = None) -> None:
+                 pcm: PcmCache, history: UsageHistory | None = None, gate=None) -> None:
         self.p, self.cache, self.cfg, self.hw, self.profile, self.pcm, self.history = project, cache, cfg, hw, profile, pcm, history
+        self.gate = gate
 
     # ------------------------------------------------------------------ preparação
     def preflight(self, out_path: Path, es: EncodeSettings) -> list[str]:
@@ -210,7 +213,11 @@ class Exporter:
         plans = [gb.chunk(i, a, b) for i, (a, b) in enumerate(spans)]
         work = self.cache.tmp_dir()
         part_out = out_path.with_name(out_path.stem + ".part" + out_path.suffix)
+        repair_out = out_path.with_name(out_path.stem + ".repair" + out_path.suffix)
         mix_rep: MixReport | None = None
+        gate_ctx = self.gate.use("nvenc") if self.gate else None
+        if gate_ctx:
+            gate_ctx.__enter__()
         try:
             # ---------------- áudio
             clips = audible_clips(p)
@@ -270,6 +277,43 @@ class Exporter:
             rep(0.97, "Verificando o arquivo final…")
             codec = {"libx264": "h264", "h264_nvenc": "h264", "libx265": "hevc", "hevc_nvenc": "hevc"}[enc.name]
             val = validate_output(part_out, duration=duration, width=gb.W, height=gb.H, fps=es.fps, frames=total, has_audio=has_audio, codec=codec)
+            cadence_only = bool(val.problems) and all(p.startswith("Cadência irregular") for p in val.problems)
+            if not val.ok and cadence_only:
+                # A concatenação por cópia pode preservar uma descontinuidade de PTS
+                # entre partes. Reencoda só neste caso, normalizando a cadência CFR.
+                repair_out.unlink(missing_ok=True)
+
+                def repair_with(encoder: ResolvedEncoder) -> None:
+                    args = ["-v", "error", "-nostdin", "-y", "-i", str(part_out), "-map", "0:v:0",
+                            "-vf", f"fps={es.fps_str}", "-fps_mode", "cfr", "-frames:v", str(total),
+                            *video_args(encoder, es, threads=self.profile.ffmpeg_threads, tag_709=self._hd709(es))]
+                    if has_audio:
+                        args += ["-map", "0:a:0", "-c:a", "copy"]
+                    args += ["-t", f"{duration:.6f}"]
+                    if encoder.name in ("libx265", "hevc_nvenc") and es.container in ("mp4", "mov"):
+                        args += ["-tag:v", "hvc1"]
+                    if fmt == "mp4":
+                        args += ["-movflags", "+faststart"]
+                    args += ["-f", fmt, str(repair_out)]
+                    ff.run_with_progress(args, duration, token, lambda f: rep(0.97 + 0.02 * f, "Corrigindo a cadência dos quadros…"))
+
+                try:
+                    repair_with(enc)
+                except Exception as exc:  # noqa: BLE001
+                    if not enc.gpu:
+                        raise
+                    log.warning("NVENC falhou ao corrigir timestamps (%s); usando CPU.", exc)
+                    enc = resolve_encoder(EncodeSettings(**{**es.__dict__, "encoder": "cpu"}), False, False, ff.list_encoders())
+                    repair_with(enc)
+                repaired = validate_output(repair_out, duration=duration, width=gb.W, height=gb.H, fps=es.fps,
+                                           frames=total, has_audio=has_audio, codec=codec)
+                if repaired.ok:
+                    os.replace(repair_out, part_out)
+                    val = repaired
+                    warnings.append("Ajustei automaticamente a cadência de quadros na união das partes para evitar engasgos.")
+                else:
+                    repair_out.unlink(missing_ok=True)
+                    val = repaired
             if not val.ok:
                 part_out.unlink(missing_ok=True)
                 raise ExportError("O arquivo exportado não passou na verificação e foi descartado:\n- " + "\n- ".join(val.problems))
@@ -294,4 +338,7 @@ class Exporter:
                                 len(chunks), reused, warnings, val, hist_id, mix_rep, entry)
         finally:
             part_out.unlink(missing_ok=True)
+            repair_out.unlink(missing_ok=True)
             shutil.rmtree(work, ignore_errors=True)
+            if gate_ctx:
+                gate_ctx.__exit__(None, None, None)

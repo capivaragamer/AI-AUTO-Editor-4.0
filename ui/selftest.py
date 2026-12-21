@@ -6,6 +6,7 @@ tira uma captura de tela de cada página. Grava o relatório em <dados>/diagnost
 Cada passo é isolado: uma falha não impede os outros, e o traceback completo vai para o relatório."""
 from __future__ import annotations
 
+import faulthandler
 import os
 import platform
 import subprocess
@@ -17,18 +18,47 @@ from pathlib import Path
 
 
 class Report:
+    """Relatório incremental: sobrevive a travamentos e encerramentos forçados."""
     def __init__(self) -> None:
         self.lines: list[str] = []
         self.failed = 0
         self.skipped = 0
+        configured = os.environ.get("AIAE_SELFTEST_LOG", "").strip()
+        self.path = Path(configured) if configured else None
+        self.trace_stream = None
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text("AI AUTO EDITOR — autoteste iniciado\n", encoding="utf-8")
+            # Se o processo Qt/FFmpeg bloquear, o runner ainda registra as pilhas
+            # de todas as threads antes do watchdog encerrar o executável.
+            self.trace_stream = self.path.open("ab")
+            faulthandler.dump_traceback_later(120, repeat=True, file=self.trace_stream)
+
+    def close(self) -> None:
+        """Libera o arquivo usado pelo faulthandler (obrigatório no Windows)."""
+        faulthandler.cancel_dump_traceback_later()
+        if self.trace_stream is not None and not self.trace_stream.closed:
+            self.trace_stream.flush()
+            self.trace_stream.close()
+
+    def _persist(self, line: str) -> None:
+        print(line, flush=True)
+        if self.path:
+            with self.path.open("a", encoding="utf-8") as stream:
+                stream.write(line + "\n")
+                stream.flush()
+
+    def begin(self, name: str) -> None:
+        self._persist(f"[INICIO] {name} — {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
     def add(self, status: str, name: str, detail: str = "") -> None:
-        self.lines.append(f"[{status:5s}] {name}" + (f"\n        {detail}".rstrip() if detail else ""))
+        line = f"[{status:5s}] {name}" + (f"\n        {detail}".rstrip() if detail else "")
+        self.lines.append(line)
         if status == "FALHA":
             self.failed += 1
         elif status == "PULOU":
             self.skipped += 1
-        print(self.lines[-1], flush=True)
+        self._persist(line)
 
 
 def run(argv: list[str]) -> int:
@@ -36,6 +66,7 @@ def run(argv: list[str]) -> int:
     if not os.environ.get("QT_QPA_PLATFORM"):
         os.environ.pop("QT_QPA_PLATFORM", None)
     rep = Report()
+    rep.begin("Preparar diretório temporário e ambiente Qt")
     home = Path(tempfile.mkdtemp(prefix="aae_selftest_"))
     os.environ["AIAE_HOME"] = str(home)
     shots = home / "capturas"
@@ -44,14 +75,15 @@ def run(argv: list[str]) -> int:
     print(f"{APP_NAME} {__version__} — autoteste da interface\n")
 
     def step(name: str, fn, skip_if_stub: bool = False):
-        import PySide6
-        if skip_if_stub and getattr(PySide6, "__stub__", False):
-            rep.add("PULOU", name, "(Qt simulado)")
-            return None
+        rep.begin(name)
         try:
-            r = fn()
-            rep.add("OK", name, r if isinstance(r, str) else "")
-            return r
+            import PySide6
+            if skip_if_stub and getattr(PySide6, "__stub__", False):
+                rep.add("PULOU", name, "(Qt simulado)")
+                return None
+            result = fn()
+            rep.add("OK", name, result if isinstance(result, str) else "")
+            return result
         except Exception:  # noqa: BLE001
             rep.add("FALHA", name, traceback.format_exc().replace("\n", "\n        "))
             return None
@@ -67,8 +99,16 @@ def run(argv: list[str]) -> int:
     rep.add("OK", "Sistema", f"{platform.platform()} · Python {sys.version.split()[0]}")
 
     from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
     app = QApplication.instance() or QApplication(sys.argv[:1])
+
+    # O autoteste roda sem usuário: diálogos modais de erro bloqueiam o event loop
+    # e fazem o CI parecer travado. Registra falhas em vez de abrir caixas modais.
+    modal_errors: list[str] = []
+    def _capture_warning(_parent, title, message, *args, **kwargs):
+        modal_errors.append(f"{title}: {message}")
+        return QMessageBox.StandardButton.Ok
+    QMessageBox.warning = staticmethod(_capture_warning)
 
     def pump(seconds: float = 0.05) -> None:
         end = time.time() + seconds
@@ -97,6 +137,15 @@ def run(argv: list[str]) -> int:
     cfg = Settings()
     cfg.ai.use_ollama = False
     cfg.ai.whisper_enabled = False
+    # O smoke test CI não instala pesos/dependências opcionais CUDA:
+    # mantém a análise determinística e sem tentativas de baixar modelos.
+    cfg.ai.silero_vad_enabled = False
+    cfg.ai.scene_detector_enabled = False
+    # O autoteste não tem operador para responder ao diálogo de reutilização.
+    # Desativa a geração automática e solicita uma montagem curta explicitamente
+    # após a análise, usando apenas os segmentos inéditos disponíveis.
+    cfg.montage.auto_generate = False
+    cfg.montage.target_seconds = 20.0
     cfg.export.preset = "project"
     cfg.export.quality = "balanced"
     cfg.export.encoder = "auto"
@@ -112,6 +161,12 @@ def run(argv: list[str]) -> int:
     win = step("Construir a janela principal", lambda: MainWindow(sv))
     if win is None:
         return _finish(rep, home)
+    analysis_errors: list[str] = []
+    # Substitui o callback modal do painel durante o teste headless.
+    def _capture_analysis_error(message: str) -> None:
+        analysis_errors.append(message)
+        win.edit.moments._reset("A análise falhou.")
+    win.edit.moments._failed = _capture_analysis_error
     win.resize(1560, 940)
     win.show()
     pump(0.3)
@@ -130,15 +185,27 @@ def run(argv: list[str]) -> int:
     step("Todas as páginas desenham (capturas de tela)", pages)
 
     def wait_idle(timeout=240.0):
-        t0 = time.time()
+        t0 = time.monotonic()
+        last_report = t0
         pump(0.3)
-        while time.time() - t0 < timeout:
+        while time.monotonic() - t0 < timeout:
             pump(0.1)
-            if not ctx.tasks.active():
+            active = ctx.tasks.active()
+            now = time.monotonic()
+            if now - last_report >= 15.0:
+                detail = "; ".join(
+                    f"{t.name} [{t.state}] {t.progress:.0%} {t.message}".strip()
+                    for t in active
+                ) or "nenhuma tarefa ativa"
+                rep._persist(f"[PULSO] espera há {now - t0:.0f}s: {detail}")
+                last_report = now
+            if not active:
                 pump(0.5)
                 if not ctx.tasks.active():
                     return
-        raise TimeoutError("tarefas não terminaram: " + ", ".join(t.name for t in ctx.tasks.active()))
+        active = ctx.tasks.active()
+        detail = "; ".join(f"{t.name} [{t.state}] {t.progress:.0%} {t.message}" for t in active)
+        raise TimeoutError("tarefas não terminaram em 240s: " + (detail or "estado desconhecido"))
 
     # ---------------------------------------------------------------- mídia sintética + fluxo da IA
     media = home / "teste.mp4"
@@ -159,6 +226,12 @@ def run(argv: list[str]) -> int:
     def flow():
         win.edit.media.import_paths([str(media)])
         wait_idle()
+        if analysis_errors:
+            raise RuntimeError("A análise automática falhou: " + " | ".join(analysis_errors))
+        # Exercita a geração no fluxo de teste sem abrir diálogo modal de decisão.
+        win.edit.montage.generate("initial", silent=True)
+        if modal_errors:
+            raise RuntimeError("O aplicativo tentou abrir um diálogo durante o autoteste: " + " | ".join(modal_errors))
         p = ctx.project
         assert len(p.media) == 1, "a mídia não foi importada"
         assert p.moments, "a análise não achou momentos"
@@ -185,20 +258,41 @@ def run(argv: list[str]) -> int:
         QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, pos)
         pump(0.05)
         assert tl.ui.selection == {c.id}, f"clique não selecionou o clipe certo: {tl.ui.selection}"
-        before = [x.id for x in p.clips_on("V1")]
+        before = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
         QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, pos)
         for i in range(1, 9):
             QTest.mouseMove(tl, QPoint(pos.x() - 40 * i, pos.y()))
             pump(0.01)
         QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, QPoint(pos.x() - 320, pos.y()))
         pump(0.1)
-        after = [x.id for x in p.clips_on("V1")]
+        after = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
         assert p.validate() == []
-        assert after != before or True
+        assert after != before, "arrastar não alterou a posição/duração de nenhum clipe"
         p.undo()
         pump(0.05)
-        assert [x.id for x in p.clips_on("V1")] == before, "Ctrl+Z não restaurou a ordem"
-        return f"selecionar, arrastar e desfazer funcionam (ordem {'mudou' if after != before else 'igual'} ao soltar)"
+        restored = [(x.id, x.start, x.duration) for x in p.clips_on("V1")]
+        assert restored == before, "Desfazer não restaurou posições e durações originais"
+
+        # Regressão Qt real: press + release em outra faixa, SEM mouseMove intermediário.
+        c = p.clips[c.id]
+        lane_v1 = next((tr, y0, h) for tr, y0, h in tl.view.lanes(p) if tr.id == "V1")
+        lane_v2 = next((tr, y0, h) for tr, y0, h in tl.view.lanes(p) if tr.id == "V2")
+        x0, cy, cw, ch = clip_rect(tl.view, lane_v1[1], lane_v1[2], c)
+        press_pos = QPoint(int(x0 + cw / 2), int(cy + ch / 2))
+        release_pos = QPoint(press_pos.x(), int(lane_v2[1] + lane_v2[2] / 2))
+        QTest.mousePress(tl, Qt.LeftButton, Qt.NoModifier, press_pos)
+        QTest.mouseRelease(tl, Qt.LeftButton, Qt.NoModifier, release_pos)
+        pump(0.1)
+        assert p.clips[c.id].track_id == "V2", (
+            "o release sem mouseMove não moveu o clipe para a faixa V2"
+        )
+        assert p.validate() == []
+        p.undo()
+        pump(0.05)
+        assert p.clips[c.id].track_id == "V1", (
+            "desfazer não restaurou a faixa original após o arraste Qt"
+        )
+        return "arraste contínuo, release sem mouseMove, troca de faixa e desfazer funcionam"
     step("Timeline: clique, arraste e desfazer com mouse real (QTest)", mouse, True)
 
     def keys():
@@ -254,6 +348,7 @@ def run(argv: list[str]) -> int:
         info = sv.run("Exportar (autoteste)", ctx.export_job(out, es), lambda r: holder.update(res=r), lambda m: holder.update(err=m), group="export")
         wait_idle(300)
         assert "err" not in holder, holder.get("err")
+        assert "res" in holder, f"tarefa de exportação terminou sem callback de resultado; tarefa={info.state}, erro={info.error!r}"
         res = holder["res"]
         assert res.validation.ok, res.validation.problems
         return f"{res.path.name}: {res.size // 1024} KB, {res.duration:.1f}s, {res.encoder}{' (GPU)' if res.gpu else ''}; {res.warnings[:2]}"
@@ -261,11 +356,20 @@ def run(argv: list[str]) -> int:
 
     # ---------------------------------------------------------------- encerrar
     def close():
-        class CE:
-            def accept(self): pass
-            def ignore(self): pass
-        win.closeEvent(CE())
-        return "ok"
+        # Não chamar closeEvent diretamente: ele pode abrir QMessageBox modal
+        # para confirmar tarefas pendentes, bloqueando o CI sem usuário.
+        ctx.tasks.cancel_all()
+        deadline = time.time() + 5.0
+        while ctx.tasks.active() and time.time() < deadline:
+            pump(0.05)
+        try:
+            win.preview.shutdown()
+        finally:
+            win.hide()
+            win.deleteLater()
+            ctx.shutdown()
+            pump(0.1)
+        return "janela, preview e contexto encerrados sem diálogo modal"
     step("Encerrar com segurança", close)
     return _finish(rep, home)
 
@@ -277,10 +381,19 @@ def _finish(rep: Report, home: Path) -> int:
     out.write_text(text, encoding="utf-8")
     try:
         from app import paths
-        dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        # O autoteste usa AIAE_HOME temporário para isolar projetos/cache.
+        # O relatório final também precisa ficar no diretório persistente normal do usuário.
+        override = os.environ.pop("AIAE_HOME", None)
+        try:
+            dest = paths.logs_dir() / "autoteste_relatorio.txt"
+        finally:
+            if override is not None:
+                os.environ["AIAE_HOME"] = override
         dest.write_text(text, encoding="utf-8")
         print(f"\nRelatório gravado em:\n  {out}\n  {dest}")
     except Exception:
         print(f"\nRelatório gravado em: {out}")
-    print(f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)")
+    final_line = f"RESULTADO: {rep.failed} falha(s), {rep.skipped} pulado(s)"
+    rep._persist(final_line)
+    rep.close()
     return 1 if rep.failed else 0

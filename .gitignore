@@ -13,8 +13,7 @@ dist/
 *.spec.bak
 build_tests.log
 
-# Runtime data and generated media
-cache/
+# Runtime data and generated media (runtime cache lives in AIAE_HOME, not in source)
 logs/
 *.log
 *.mp4

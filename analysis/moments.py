@@ -21,13 +21,14 @@ from editor.model import Moment
 
 CATEGORY_LABELS = {
     "acao": "Ação", "combate": "Combate", "humor": "Humor", "reacao": "Reação", "fala": "Fala",
-    "inesperado": "Evento inesperado", "cinematico": "Cinemático", "tensao": "Tensão", "exploracao": "Exploração",
-    "baixa": "Baixa relevância",
+    "erro": "Erro / trapalhada", "inesperado": "Evento inesperado", "cinematico": "Cinemático",
+    "tensao": "Tensão", "exploracao": "Exploração", "baixa": "Baixa relevância",
 }
 PANEL_GROUPS = {"acao": "acao", "combate": "acao", "fala": "fala", "humor": "humor", "reacao": "humor",
-                "inesperado": "eventos", "cinematico": "eventos", "tensao": "eventos", "exploracao": "outros", "baixa": "outros"}
+                "erro": "erros", "inesperado": "eventos", "cinematico": "eventos", "tensao": "eventos",
+                "exploracao": "outros", "baixa": "outros"}
 PANEL_LABELS = {"acao": "Momentos de Ação", "fala": "Falas e Diálogos", "humor": "Momentos Engraçados",
-                "eventos": "Eventos Importantes", "outros": "Outros Momentos"}
+                "erros": "Erros e Trapalhadas", "eventos": "Eventos Importantes", "outros": "Outros Momentos"}
 RELEVANCE_LABELS = {"alta": "Relevante", "media": "Relevância média", "menor": "Menos relevante", "baixa": "Baixa relevância",
                     "descartavel": "Possivelmente descartável"}
 

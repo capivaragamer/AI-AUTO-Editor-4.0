@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ai.ollama import OllamaClient
+from ai.beats import checkpoint_path, download_checkpoint as download_beats_checkpoint
+from ai.yolo import checkpoint_path as yolo_checkpoint_path, download_checkpoint as download_yolo_checkpoint
 from analysis.speech import whisper_installed
 from app import paths
 from hardware.detect import HardwareInfo
@@ -14,7 +16,7 @@ from hardware.detect import HardwareInfo
 @dataclass
 class ModelEntry:
     key: str
-    kind: str                  # whisper | ollama
+    kind: str                  # whisper | ollama | vision | thinking | beats | yolo
     title: str
     purpose: str
     size_gb: float
@@ -36,6 +38,12 @@ WHISPER_MODELS = [
 OLLAMA_MODELS = [
     ("qwen2.5:7b", "Contexto das falas e classificação dos momentos (padrão)", 4.7, 5.5, "~40 tokens/s"),
     ("qwen2.5:3b", "Versão leve para GPUs menores", 1.9, 2.8, "~80 tokens/s"),
+]
+# GGUF multimodais oficiais Qwen. O modelo e o projetor visual são baixados pelo Ollama.
+# Estimativa de VRAM inclui pesos + margem mínima para contexto; use somente sob demanda.
+VISION_MODELS = [
+    ("vision", "hf.co/Qwen/Qwen3-VL-8B-Instruct-GGUF:Q4_K_M", "Qwen3-VL 8B Instruct — revisão visual de quadros", 6.2, 7.2, "Sob demanda · 3 quadros/trecho"),
+    ("thinking", "hf.co/Qwen/Qwen3-VL-8B-Thinking-GGUF:Q4_K_M", "Qwen3-VL 8B Thinking — segunda opinião em casos difíceis", 6.2, 7.2, "Sob demanda · raciocínio"),
 ]
 
 
@@ -67,6 +75,37 @@ def catalog(hw: HardwareInfo, vram_budget_gb: float, ollama: OllamaClient | None
         elif vram > vram_budget_gb:
             e.compat, e.note = "pesado", f"Precisa de ~{vram:.1f} GB de VRAM; limite configurado {vram_budget_gb:.1f} GB."
         out.append(e)
+    for kind, key, purpose, size, vram, speed in VISION_MODELS:
+        installed = key in have
+        e = ModelEntry(key, kind, key.split("/")[-1], purpose, size, vram, speed, installed)
+        e.note = ("Pesado para o limite atual. O Q4_K_M ocupa cerca de 5,03 GB e o projetor visual cerca de 1,16 GB; "
+                  "o contexto também usa VRAM. O Ollama pode descarregar parte das camadas para a RAM. "
+                  "O aplicativo só chama este modelo na segunda passada e descarrega o outro modelo antes.")
+        if not hw.gpu.present:
+            e.compat, e.note = "sem_gpu", "Sem GPU NVIDIA: o modelo pode funcionar em CPU, mas será muito lento. " + e.note
+        elif vram > vram_budget_gb:
+            e.compat = "pesado"
+        out.append(e)
+    bp = checkpoint_path()
+    beats_installed = bp.is_file() and bp.stat().st_size > 300 * 1024 * 1024
+    beats = ModelEntry("beats_iter3_plus_AS2M_cpt2", "beats", "BEATs iter3+ AS2M (cpt2)",
+                       "Classificação de tiros, explosões, fala, música, risadas e veículos", 0.36, 0.8,
+                       "Janelas de 2 s · GPU", beats_installed)
+    beats.note = "Execute INSTALAR_IA_GPU.bat antes do download; o checkpoint é baixado uma vez e validado por SHA-256."
+    if not hw.gpu.present:
+        beats.compat, beats.note = "sem_gpu", "Sem GPU NVIDIA: BEATs ainda pode rodar na CPU, mas será mais lento. " + beats.note
+    out.append(beats)
+    yp = yolo_checkpoint_path()
+    yolo_installed = yp.is_file() and yp.stat().st_size > 100 * 1024 * 1024
+    yolo = ModelEntry("yolo11x", "yolo", "YOLO11x + ByteTrack",
+                      "Rastreia aviões e veículos em quadros de momentos ambíguos", 0.11, 2.2,
+                      "6 quadros/trecho · GPU", yolo_installed)
+    yolo.note = "Execute INSTALAR_IA_GPU.bat antes do download. O rastreamento roda antes do Qwen para liberar VRAM."
+    if not hw.gpu.present:
+        yolo.compat, yolo.note = "sem_gpu", "Sem GPU NVIDIA: o rastreamento pode funcionar na CPU, mas será lento. " + yolo.note
+    elif yolo.vram_gb > vram_budget_gb:
+        yolo.compat, yolo.note = "pesado", "Rastreamento pesado; é executado separado de BEATs e Qwen para liberar VRAM. " + yolo.note
+    out.append(yolo)
     return out
 
 

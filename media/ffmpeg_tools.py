@@ -135,8 +135,18 @@ def run_with_progress(args: Sequence[str], total_seconds: float, token: CancelTo
 
     def kill() -> None:
         killed["v"] = True
+        # No Windows, matar apenas o processo pai pode deixar processos filhos do FFmpeg
+        # segurando os pipes/arquivos. taskkill /T encerra a árvore inteira.
+        if os.name == "nt" and proc.poll() is None:
+            try:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=3, creationflags=NO_WINDOW, check=False)
+            except Exception:
+                pass
         try:
-            proc.kill()
+            if proc.poll() is None:
+                proc.kill()
         except Exception:
             pass
 

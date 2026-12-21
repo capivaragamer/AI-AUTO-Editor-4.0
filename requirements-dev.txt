@@ -2,3 +2,4 @@
 -r requirements.txt
 scipy>=1.11          # usado pelos testes (geração de áudio sintético); o aplicativo em si NÃO depende do scipy
 pyinstaller>=6.6
+scenedetect>=0.6.4

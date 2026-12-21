@@ -38,7 +38,16 @@ def _add_cuda_dll_dirs() -> None:
                 pass
 
 
+def _ensure_stdio() -> None:
+    """PyInstaller console=False deixa stdout/stderr como None no Windows."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_stdio()
     argv = list(sys.argv[1:] if argv is None else argv)
     multiprocessing.freeze_support()
     from app.version import APP_NAME, __version__

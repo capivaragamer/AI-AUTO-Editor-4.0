@@ -17,6 +17,10 @@ from ai.catalog import catalog, disk_free_gb
 from ai.context import ContextRefiner
 from ai.montage import MontageOptions, MontagePlan, plan_montage
 from ai.ollama import OllamaClient
+from ai.vision import VisionRefiner
+from ai.beats import BEATsBackend
+from analysis.vad import SileroVADBackend
+from analysis.objects import YoloObjectRefiner
 from analysis.moments import AnalysisOptions
 from analysis.pipeline import AnalysisPipeline, AnalysisReport
 from analysis.speech import whisper_installed
@@ -69,6 +73,9 @@ class AppContext:
             self.monitor.start()
         self.governor = Governor(self.monitor, self.profile)
         self.gate = GpuGate()
+        self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
+        self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
+        self.yolo = YoloObjectRefiner(gate=self.gate) if self.settings.ai.yolo_enabled else None
         self.tasks = TaskManager(max_workers=3)
         self.history = UsageHistory()
         self.io = ProjectIO(keep_backups=self.settings.autosave.keep_backups)
@@ -77,6 +84,11 @@ class AppContext:
         self.waveforms = WaveformStore(self.cache)
         self.pcm = PcmCache(self.cache, 48000)
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
+        self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
+        self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
+        # Registra os descarregadores já na inicialização: exportar sem ter analisado
+        # nesta sessão também precisa liberar modelos Ollama que estejam ocupando VRAM.
+        self._register_ollama_unloaders()
         self.project: Project = Project("Novo projeto")
         self.editor = Editor(self.project, self.settings.audio.music_default_db)
         self._project_listeners: list[Callable[[Project], None]] = []
@@ -190,7 +202,9 @@ class AppContext:
     # ================================================================== análise
     def make_pipeline(self, with_llm: bool = True) -> AnalysisPipeline:
         refiner = ContextRefiner(self.ollama, gate=self.gate) if (with_llm and self.settings.ai.use_ollama) else None
-        return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner, paths.models_dir())
+        vision = VisionRefiner(self.ollama_vision, gate=self.gate, thinking_client=self.ollama_thinking) if (with_llm and self.settings.ai.use_ollama and self.ollama_vision) else None
+        return AnalysisPipeline(self.cache, self.profile, self.settings.ai, self.governor, self.gate, None, refiner,
+                                paths.models_dir(), vision_refiner=vision, beats_backend=self.beats, vad_backend=self.vad, object_refiner=self.yolo)
 
     def analysis_options(self) -> AnalysisOptions:
         a = self.settings.ai
@@ -293,7 +307,7 @@ class AppContext:
 
     def export_worker(self, out_path: str | Path, es: EncodeSettings, token: CancelToken,
                       progress: Callable[[float, str], None], project: Project | None = None) -> ExportResult:
-        ex = Exporter(project or self.project, self.cache, self.settings, self.hw, self.profile, self.pcm, self.history)
+        ex = Exporter(project or self.project, self.cache, self.settings, self.hw, self.profile, self.pcm, self.history, gate=self.gate)
         return ex.export(out_path, es, token, progress)
 
     def export_job(self, out_path: str | Path, es: EncodeSettings) -> Callable[[CancelToken, Callable[[float, str], None]], ExportResult]:
@@ -329,6 +343,33 @@ class AppContext:
         up = self.ollama.available()
         out.append(Check("Ollama (IA de contexto)", up, f"rodando · modelo {self.settings.ai.ollama_model} {'instalado' if self.ollama.has_model() else 'NÃO instalado'}" if up else "não está rodando (opcional)",
                          "Instale o Ollama e rode: ollama pull qwen2.5:7b"))
+        if self.settings.ai.ollama_vision_model:
+            vision_ok = up and self.ollama.has_model(self.settings.ai.ollama_vision_model)
+            out.append(Check("Qwen3-VL (revisão visual)", vision_ok,
+                             "modelo visual instalado" if vision_ok else f"modelo visual não instalado: {self.settings.ai.ollama_vision_model}",
+                             f"Na aba Modelos, baixe {self.settings.ai.ollama_vision_model}."))
+        if self.settings.ai.ollama_thinking_model:
+            thinking_ok = up and self.ollama.has_model(self.settings.ai.ollama_thinking_model)
+            out.append(Check("Qwen3-VL Thinking (segunda opinião)", thinking_ok,
+                             "modelo Thinking instalado" if thinking_ok else f"modelo Thinking não instalado: {self.settings.ai.ollama_thinking_model}",
+                             f"Na aba Modelos, baixe {self.settings.ai.ollama_thinking_model}."))
+        if self.settings.ai.beats_enabled:
+            beats_ok, beats_detail = self.beats.available() if self.beats is not None else (False, "BEATs desativado.")
+            out.append(Check("BEATs iter3+ AS2M", beats_ok, beats_detail,
+                             "Na aba Modelos, baixe BEATs e instale as dependências em INSTALAR_IA_GPU.bat."))
+        if self.settings.ai.silero_vad_enabled:
+            vad_ok, vad_detail = self.vad.available() if self.vad is not None else (False, "Silero VAD desativado.")
+            out.append(Check("Silero VAD", vad_ok, vad_detail,
+                             "Execute INSTALAR_IA_GPU.bat para instalar Silero VAD e PyTorch."))
+        if self.settings.ai.scene_detector_enabled:
+            from analysis.scenes import available as scene_available
+            scene_ok, scene_detail = scene_available()
+            out.append(Check("PySceneDetect AdaptiveDetector", scene_ok, scene_detail,
+                             "Execute INSTALAR_IA_GPU.bat para instalar PySceneDetect."))
+        if self.settings.ai.yolo_enabled:
+            yolo_ok, yolo_detail = self.yolo.available() if self.yolo is not None else (False, "YOLO desativado.")
+            out.append(Check("YOLO11x + ByteTrack", yolo_ok, yolo_detail,
+                             "Na aba Modelos, baixe YOLO11x e instale as dependências de IA GPU."))
         free = disk_free_gb()
         out.append(Check("Espaço em disco", free > 20, f"{free:.0f} GB livres", "Libere espaço: o cache e as exportações usam bastante.", free < 5))
         out.append(Check("RAM", self.hw.ram_total_gb >= 8, f"{self.hw.ram_total_gb:.0f} GB"))
@@ -338,10 +379,38 @@ class AppContext:
         return catalog(self.hw, self.profile.max_vram_gb, self.ollama)
 
     def refresh_profile(self) -> None:
+        # Libera modelos da configuração anterior antes de recriar os clientes.
+        for client in (getattr(self, "ollama", None), getattr(self, "ollama_vision", None),
+                       getattr(self, "ollama_thinking", None)):
+            if client is not None:
+                client.unload()
+        old_beats = getattr(self, "beats", None)
+        if old_beats is not None:
+            old_beats.unload()
+        old_vad = getattr(self, "vad", None)
+        if old_vad is not None:
+            old_vad.unload()
+        old_yolo = getattr(self, "yolo", None)
+        if old_yolo is not None:
+            old_yolo.unload()
         self.profile = build_profile(self.hw, self.settings)
         self.governor.profile = self.profile
         self.autosaver.configure(self.settings.autosave.interval_s, self.settings.autosave.enabled)
         self.ollama = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_model)
+        self.ollama_vision = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_vision_model) if self.settings.ai.ollama_vision_model else None
+        self.ollama_thinking = OllamaClient(self.settings.ai.ollama_url, self.settings.ai.ollama_thinking_model) if self.settings.ai.ollama_thinking_model else None
+        self._register_ollama_unloaders()
+        self.beats = BEATsBackend(gate=self.gate) if self.settings.ai.beats_enabled else None
+        self.vad = SileroVADBackend() if self.settings.ai.silero_vad_enabled else None
+        self.yolo = YoloObjectRefiner(gate=self.gate) if self.settings.ai.yolo_enabled else None
+
+    def _register_ollama_unloaders(self) -> None:
+        """Mantém todos os modelos Ollama registrados mesmo antes da primeira análise."""
+        self.gate.register_unloader("ollama", self.ollama.unload)
+        if self.ollama_vision is not None:
+            self.gate.register_unloader("ollama_vision", self.ollama_vision.unload)
+        if self.ollama_thinking is not None:
+            self.gate.register_unloader("ollama_thinking", self.ollama_thinking.unload)
 
     # ================================================================== encerramento
     def shutdown(self) -> None:

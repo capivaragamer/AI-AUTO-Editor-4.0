@@ -7,7 +7,19 @@ from __future__ import annotations
 
 import numpy as np
 
-from analysis.signals_audio import AudioFeatures, causal_median, clip01, ramp, rolling_median
+from analysis.signals_audio import AudioFeatures, causal_median, clip01, ramp
+
+
+def _same_length_mean(x: np.ndarray, width: int) -> np.ndarray:
+    """Média móvel centrada com padding nas bordas; preserva o tamanho até para clipes curtíssimos."""
+    if x.size == 0:
+        return np.zeros(0, dtype=np.float32)
+    width = max(1, int(width))
+    kernel = np.ones(width, dtype=np.float32) / width
+    left = (width - 1) // 2
+    right = width - 1 - left
+    padded = np.pad(x.astype(np.float32, copy=False), (left, right), mode="edge")
+    return np.convolve(padded, kernel, mode="valid").astype(np.float32)
 
 
 def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
@@ -20,7 +32,7 @@ def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
     explosion = clip01(boom * ramp(g["loud"], 4, 14))
     gun_raw = clip01(ramp(g["onset_rate"], 3.0, 7.0) * ramp(flat_rel, 0.06, 0.22) * ramp(lift, 5, 14))
     # rajada = transientes que PERSISTEM por ~1 s; uma explosão/colisão tem 1–3 janelas de transiente e não é "tiroteio"
-    persist = np.convolve((gun_raw > 0.5).astype(np.float32), np.ones(5, np.float32) / 5, mode="same")
+    persist = _same_length_mean((gun_raw > 0.5).astype(np.float32), 5)
     gun = clip01(gun_raw * ramp(persist, 0.55, 0.8))
     voiced = ramp(g["period"], 0.42, 0.6)                                   # som com altura definida (voz) não é "batida"
     impact = clip01(ramp(g["crest"], 11, 21) * ramp(lift, 7, 18) * (1 - 0.5 * explosion) * (1 - voiced))
@@ -33,12 +45,46 @@ def audio_events(a: AudioFeatures) -> dict[str, np.ndarray]:
                     * (1 - ramp(flat_rel, 0.05, 0.2)) * (1 - explosion))
     speech = clip01(_smooth(speech, 3))
     action = clip01(np.maximum.reduce([explosion, gun, impact, 0.8 * surprise * ramp(g["crest"], 9, 16) * (1 - voiced)]))
+
+    # Segunda opinião acústica BEATs (AudioSet): reduz falso positivo de música/fala
+    # e reforça tiros/explosões quando o classificador reconhece a classe sonora.
+    beats_music = g.get("beats_music")
+    beats_speech = g.get("beats_speech")
+    beats_gun = g.get("beats_gun")
+    beats_explosion = g.get("beats_explosion")
+    beats_impact = g.get("beats_impact")
+    beats_laugh = g.get("beats_laugh")
+    if beats_music is not None:
+        beats_music = clip01(beats_music)
+        beats_speech = clip01(beats_speech) if beats_speech is not None else np.zeros_like(action)
+        beats_gun = clip01(beats_gun) if beats_gun is not None else np.zeros_like(action)
+        beats_explosion = clip01(beats_explosion) if beats_explosion is not None else np.zeros_like(action)
+        beats_impact = clip01(beats_impact) if beats_impact is not None else np.zeros_like(action)
+        beats_laugh = clip01(beats_laugh) if beats_laugh is not None else np.zeros_like(action)
+        gun = clip01(np.maximum(gun, 0.95 * beats_gun))
+        explosion = clip01(np.maximum(explosion, 0.95 * beats_explosion))
+        impact = clip01(np.maximum(impact, 0.85 * beats_impact))
+        laugh = clip01(np.maximum(laugh, 0.9 * beats_laugh))
+        speech = clip01(np.maximum(speech, 0.9 * beats_speech))
+        strong_event = np.maximum.reduce([gun, explosion, beats_impact])
+        non_action = np.maximum(ramp(beats_music, 0.45, 0.75), ramp(beats_speech, 0.5, 0.78))
+        suppress = non_action * (1.0 - ramp(strong_event, 0.25, 0.65))
+        impact = clip01(impact * (1.0 - 0.85 * suppress))
+        action = clip01(action * (1.0 - 0.85 * suppress))
+        action = clip01(np.maximum.reduce([action, gun, explosion, impact]))
+
     return {"explosion": explosion, "gun": gun, "impact": impact, "surprise": surprise, "scream": scream,
             "laugh": laugh, "speech": speech, "action": action, "lift": lift}
 
 
 def _smooth(x: np.ndarray, k: int) -> np.ndarray:
-    return np.convolve(np.pad(x, k // 2, mode="edge"), np.ones(k) / k, mode="valid").astype(np.float32)
+    if x.size == 0:
+        return np.zeros(0, dtype=np.float32)
+    k = max(1, int(k))
+    left = (k - 1) // 2
+    right = k - 1 - left
+    padded = np.pad(x, (left, right), mode="edge")
+    return np.convolve(padded, np.ones(k, dtype=np.float32) / k, mode="valid").astype(np.float32)
 
 
 def speech_intervals(speech_prob: np.ndarray, bin_s: float, thr: float = 0.3, min_len: float = 0.8,
