@@ -248,7 +248,11 @@ class PreviewController(QObject):
         """Quiesce os leitores antes de apagar arquivos que o Windows pode manter abertos."""
         self.pause()
         self.audio.cancel()
-        if self.audio.busy or not self.renderer.wait_idle(10.0):
+        if self.audio.busy:
+            return False
+        if not self.renderer.wait_idle(10.0):
+            self.audio = PreviewAudio(self.ctx.project, self.ctx.cache, self.ctx.pcm, self.ctx.settings.audio, self._on_audio_thread)
+            self.audio.mark_dirty()
             return False
         self.frames.close()
         self.ctx.pcm.close()
