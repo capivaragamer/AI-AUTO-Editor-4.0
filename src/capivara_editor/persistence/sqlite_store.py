@@ -4,11 +4,12 @@ import json
 import sqlite3
 from pathlib import Path
 
+from capivara_editor.core.contracts import MediaAsset, MediaKind
 from capivara_editor.core.project import Clip, Project, Track, TrackKind
 
 
 class ProjectStore:
-    """SQLite project store; writes are transactional and schema-versioned."""
+    """SQLite store for projects and imported local media; writes are transactional."""
 
     SCHEMA_VERSION = 1
 
@@ -22,6 +23,9 @@ class ProjectStore:
             )
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS projects (project_id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS media_assets (asset_id TEXT PRIMARY KEY, path TEXT NOT NULL, kind TEXT NOT NULL, duration REAL, width INTEGER, height INTEGER, fps REAL)"
             )
             connection.execute(
                 "INSERT OR REPLACE INTO metadata(key, value) VALUES('schema_version', ?)",
@@ -64,21 +68,15 @@ class ProjectStore:
         data = json.loads(payload)
         tracks = tuple(
             Track(
-                name=item["name"],
-                kind=TrackKind(item["kind"]),
-                track_id=item["track_id"],
-                muted=item["muted"],
-                locked=item["locked"],
-                clips=tuple(Clip(**clip) for clip in item["clips"]),
+                name=item["name"], kind=TrackKind(item["kind"]),
+                track_id=item["track_id"], muted=item["muted"],
+                locked=item["locked"], clips=tuple(Clip(**clip) for clip in item["clips"]),
             )
             for item in data["tracks"]
         )
         return Project(
-            project_id=data["project_id"],
-            name=data["name"],
-            version=data["version"],
-            frame_rate_num=data["frame_rate_num"],
-            frame_rate_den=data["frame_rate_den"],
+            project_id=data["project_id"], name=data["name"], version=data["version"],
+            frame_rate_num=data["frame_rate_num"], frame_rate_den=data["frame_rate_den"],
             tracks=tracks,
         )
 
@@ -101,8 +99,34 @@ class ProjectStore:
             raise KeyError(f"projeto nao encontrado: {project_id}")
         payload, schema_version = row
         if schema_version != self.SCHEMA_VERSION:
-            raise RuntimeError(f"schema de projeto incompatível: {schema_version}")
+            raise RuntimeError(f"schema de projeto incompativel: {schema_version}")
         return self._decode(payload)
+
+    def save_asset(self, asset: MediaAsset) -> None:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT INTO media_assets(asset_id, path, kind, duration, width, height, fps) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(asset_id) DO UPDATE SET "
+                "path=excluded.path, kind=excluded.kind, duration=excluded.duration, "
+                "width=excluded.width, height=excluded.height, fps=excluded.fps",
+                (asset.asset_id, str(asset.path), asset.kind.value, asset.duration_seconds,
+                 asset.width, asset.height, asset.fps),
+            )
+
+    def list_assets(self) -> tuple[MediaAsset, ...]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT asset_id, path, kind, duration, width, height, fps "
+                "FROM media_assets ORDER BY path COLLATE NOCASE"
+            ).fetchall()
+        return tuple(
+            MediaAsset(
+                asset_id=row[0], path=Path(row[1]), kind=MediaKind(row[2]),
+                duration_seconds=row[3], width=row[4], height=row[5], fps=row[6],
+            )
+            for row in rows
+        )
 
     def list_projects(self) -> list[tuple[str, str]]:
         with self._connect() as connection:

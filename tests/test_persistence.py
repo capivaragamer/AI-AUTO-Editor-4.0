@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from capivara_editor.core.contracts import MediaAsset, MediaKind
 from capivara_editor.core.project import Clip, Project, Track, TrackKind
 from capivara_editor.persistence.sqlite_store import ProjectStore
 
@@ -11,6 +14,13 @@ def test_project_round_trip(tmp_path) -> None:
     loaded = store.load(project.project_id)
     assert loaded == project
     assert store.list_projects() == [(project.project_id, "Teste")]
+
+
+def test_media_asset_round_trip(tmp_path) -> None:
+    store = ProjectStore(tmp_path / "projects.sqlite3")
+    asset = MediaAsset("fingerprint", Path("C:/videos/gameplay.mp4"), MediaKind.VIDEO, 15.0, 1920, 1080, 60.0)
+    store.save_asset(asset)
+    assert store.list_assets() == (asset,)
 
 
 def test_missing_project_is_explicit(tmp_path) -> None:

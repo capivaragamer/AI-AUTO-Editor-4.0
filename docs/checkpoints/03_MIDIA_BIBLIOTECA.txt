@@ -1,0 +1,7 @@
+SUBSISTEMA 03 — INGESTAO E BIBLIOTECA DE MIDIA
+Branch: rebuild/clean-room
+
+MediaLibrary recebe caminhos locais, valida extensoes de video/audio, usa MediaProbe como contrato de inspecao, calcula fingerprint BLAKE2b do conteudo para detectar duplicatas e devolve MediaAsset tipado. Arquivos originais permanecem somente leitura.
+ProjectStore persiste metadados dos assets em SQLite, separados dos dados de projeto.
+Testes cobrem importacao, duplicata por conteudo, extensao nao suportada, stream ausente e round-trip SQLite.
+Limite: imagens, thumbnails, waveform, relink de arquivos movidos e cache de proxy ainda nao implementados. A biblioteca ainda nao esta conectada a interface Qt.
