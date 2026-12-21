@@ -79,7 +79,10 @@ class OllamaClient:
         payload = {"model": self.model, "prompt": prompt, "system": system, "stream": False, "format": "json",
                    "keep_alive": keep_alive, "options": {"temperature": 0.2, "num_ctx": num_ctx}}
         out = self._req("/api/generate", payload, token=token)
-        return extract_json(out.get("response", ""))
+        response = out.get("response", "")
+        if not isinstance(response, str):
+            raise OllamaError("Ollama retornou o campo 'response' em formato inválido.")
+        return extract_json(response)
 
     def unload(self) -> None:
         """Libera a VRAM (keep_alive=0) para o Whisper/exportação."""
