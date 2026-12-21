@@ -126,6 +126,7 @@ class PreviewAudio:
         self._lock = threading.Lock()
         self._busy = False
         self._again = False
+        self._thread: threading.Thread | None = None
         self._closed = False
         self._token = CancelToken()
         self.last_error = ""
@@ -155,6 +156,11 @@ class PreviewAudio:
                 self._timer.cancel()
                 self._timer = None
             self._token.cancel()
+            thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=15.0)
+            if thread.is_alive():
+                log.error("a thread de áudio da prévia não encerrou após o cancelamento")
 
     def _kick(self) -> None:
         with self._lock:
@@ -167,7 +173,9 @@ class PreviewAudio:
             if self._token.cancelled:
                 self._token = CancelToken()
             self._busy = True
-        threading.Thread(target=self._build, daemon=True, name="aae-preview-audio").start()
+            self._thread = threading.Thread(target=self._build, daemon=True, name="aae-preview-audio")
+            thread = self._thread
+        thread.start()
 
     def build_now(self) -> int:
         self._build_once()
