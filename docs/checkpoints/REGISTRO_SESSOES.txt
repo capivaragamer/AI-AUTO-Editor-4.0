@@ -33,3 +33,5 @@ Resultado: codigo commitado; validacao pendente.
 Risco: identidade do checkpoint BEATs usa tamanho e mtime_ns (nao hash integral por analise); backend generico usa identidade da classe se nao expuser cache_identity().
 Proxima acao: conseguir executar CI/testes; revisar cache/identidade de Whisper, VAD e refinadores antes de novas alteracoes.
 ============================================================
+
+Atualizacao final da sessao: HEAD 909b20480cb63a997809188a22ce2f295d99672e. Workflow 50717904403 estava instalando dependencias; testes ainda nao tinham iniciado. A branch main continua no SHA a88be4b3ad54a33930e9bfc845685d2b62a6e20c; sem alteracoes nela.
