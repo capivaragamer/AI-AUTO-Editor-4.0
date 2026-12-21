@@ -187,7 +187,9 @@ class Exporter:
                         outs[i], r = f.result()
                         reused += int(r)
                 except BaseException:
-                    token.cancel()
+                    # Não cancele o token do usuário por uma falha interna de encoder.
+                    # O executor aguarda os outros chunks terminarem; os chunks concluídos
+                    # permanecem no cache e podem ser reutilizados pelo fallback CPU.
                     raise
         return [o for o in outs if o is not None], reused
 
