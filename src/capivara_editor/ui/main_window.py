@@ -38,6 +38,7 @@ class MainWindow(QMainWindow):
         self._export_cancel = threading.Event()
         self._render_mode = "export"
         self._timeline_preview_active = False
+        self._render_project_version = self.editor.project.version if hasattr(self, "editor") else 0
         restored = project or self.store.load_latest()
         self.editor = Editor(restored or Project(
             "Novo projeto",
@@ -235,6 +236,7 @@ class MainWindow(QMainWindow):
         assets = {asset.asset_id: asset for asset in self.store.list_assets()}
         self._export_cancel.clear()
         self._render_mode = mode
+        self._render_project_version = self.editor.project.version
         thread = QThread(self)
         worker = ExportWorker(self.editor.project, assets, settings, self._export_cancel)
         worker.moveToThread(thread)
@@ -246,6 +248,7 @@ class MainWindow(QMainWindow):
         worker.failed.connect(thread.quit)
         thread.finished.connect(worker.deleteLater)
         thread.finished.connect(self._export_thread_finished)
+        thread.finished.connect(thread.deleteLater)
         self._export_thread = thread
         self._export_worker = worker
         self.preview_timeline_button.setEnabled(False)
@@ -264,6 +267,9 @@ class MainWindow(QMainWindow):
     def _export_succeeded(self, result: ExportResult) -> None:
         encoder = "NVENC" if result.used_nvenc else "CPU (libx264)"
         if self._render_mode == "preview":
+            if self.editor.project.version != self._render_project_version:
+                self.status_label.setText("A timeline mudou durante a prévia; gere outra prévia.")
+                return
             try:
                 self.preview.load_media(result.output)
                 self._timeline_preview_active = True
